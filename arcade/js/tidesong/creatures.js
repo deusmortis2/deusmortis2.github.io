@@ -142,6 +142,13 @@ export function movesFor(species, level) {
   return list;
 }
 
+// A unique id for one creature, so battles and items can find it.
+export function creatureUid(species) {
+  const time = Date.now().toString(36);
+  const salt = Math.floor(Math.random() * 1e6).toString(36);
+  return `${species.id}-${time}-${salt}`;
+}
+
 // A fresh creature instance (wild, or newly captured).
 export function makeCreature(species, level) {
   const stats = statsFor(species, level);
@@ -149,7 +156,7 @@ export function makeCreature(species, level) {
     hp: stats.hp,
     level,
     species: species.id,
-    uid: `${species.id}-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`,
+    uid: creatureUid(species),
     xp: level ** 3,
   };
 }

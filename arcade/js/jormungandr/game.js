@@ -4,11 +4,9 @@
 // don't reset the clock) and at the end of every realm. Losing all three lives gives
 // a choice: start again, or answer 2 questions to carry on.
 import { getSession } from "../auth.js";
-import { bindFullscreen } from "../fullscreen.js";
-import { askQuestion, loadQuestions } from "../questions.js";
-import { assignedSource } from "../question-sets.js";
+import { gameQuestions, runGame } from "../game-shell.js";
+import { recordRun } from "../leaderboard.js";
 import { play } from "../sound.js";
-import { initPage } from "../ui.js";
 import { loadArt } from "./art.js";
 import { height, realmFor, width } from "./board.js";
 import { buttonAt } from "./hud.js";
@@ -16,9 +14,10 @@ import { bindInput } from "./input.js";
 import { questionEvery, resetSnake, setUpRealm, startMathClock, updatePlay, usePower } from "./play.js";
 import { draw } from "./render.js";
 import { directions, turn } from "./snake.js";
+import { free } from "../edition.js";
 
 // The bank the teacher has assigned this game (Teacher page).
-const questionSource = await assignedSource("jormungandr");
+const questions = gameQuestions("jormungandr");
 const questionBonus = 25;
 const realmBonus = 100;
 const continueQuestions = 2;
@@ -98,11 +97,14 @@ function die() {
 // The 30-second question. Play stops until it's answered right.
 async function timedQuestion() {
   setPhase("question");
-  await askQuestion({ inputDelay: 300, label: "Answer to keep slithering!", source: questionSource });
+  await questions.ask({
+    inputDelay: 300,
+    label: "Answer to keep slithering!",
+  });
   game.nextQuestion += questionEvery;
   game.score += questionBonus;
   game.boost = 1;
-  toast(`BOOST! +${questionBonus} & FULL SPEED`, "#39ff14");
+  toast(free ? `BOOST! +${questionBonus} & FULL SPEED` : `CORRECT! +${questionBonus} & FULL BOOST`, "#39ff14");
   setPhase("playing");
 }
 
@@ -111,31 +113,30 @@ async function realmQuestion() {
   setPhase("question");
   play("win");
   const bonus = realmBonus * game.level;
-  await askQuestion({
+  await questions.ask({
     inputDelay: 300,
     label: `${realmFor(game.level).name} cleared! Solve it to cross the Bifrost`,
-    source: questionSource,
   });
   game.score += bonus;
   saveHigh();
+  recordRun("jormungandr", game.score);
   toast(`REALM BONUS +${bonus}`, "#ffd23a");
   game.level += 1;
   enterRealm();
 }
 
 // Answering continueQuestions right refills the lives and carries on in
-// the same realm, keeping the score.
+// the same realm. The score goes back to 0: the leaderboard counts one set
+// of 3 lives at a time.
 async function continueGame() {
   setPhase("question");
-  for (let i = 1; i <= continueQuestions; i += 1) {
-    // One at a time: each must be right before the next appears.
-    await askQuestion({
-      inputDelay: 300,
-      label: `Continue! Question ${i} of ${continueQuestions}`,
-      source: questionSource,
-    });
-  }
+  await questions.askEach(
+    continueQuestions,
+    (i) => `Continue! Question ${i} of ${continueQuestions}`,
+    { inputDelay: 300 },
+  );
   game.lives = 3;
+  game.score = 0;
   resetSnake(game);
   setPhase("ready");
 }
@@ -189,6 +190,7 @@ function updateDying() {
     return;
   }
   saveHigh();
+  recordRun("jormungandr", game.score);
   game.overChoice = 1;
   setPhase("over");
   play("lose");
@@ -208,40 +210,25 @@ function update(dt) {
   if (["intro", "ready"].includes(game.phase) && game.phaseTime > waited) setPhase("playing");
 }
 
-let last = performance.now();
-function frame(now) {
-  // Cap the step so a background tab doesn't jump the snake into a wall.
-  update(Math.min((now - last) / 1000, 0.05));
-  last = now;
-  draw(ctx, art, game);
-  requestAnimationFrame(frame);
-}
-
-async function start() {
-  if (!initPage()) return;
-  canvas.width = width;
-  canvas.height = height;
-  bindFullscreen(document.getElementById("fullscreen"), document.getElementById("game-frame"));
-  try {
-    [art] = await Promise.all([
-      loadArt(),
-      loadQuestions(questionSource),
-      document.fonts.load('10px "Press Start 2P"'),
-    ]);
-  } catch (error) {
-    document.getElementById("load-error").textContent = `Error: ${error.message}`;
-    return;
-  }
-  game.high = loadHigh();
-  game.level = 1;
-  startMathClock(game);
-  setUpRealm(game);
-  resetSnake(game);
-  input = bindInput(canvas, { onKey, onSteer, onTap }, {
-    boost: document.getElementById("boost-btn"),
-    power: document.getElementById("power-btn"),
-  });
-  requestAnimationFrame(frame);
-}
-
-start();
+runGame({
+  canvas,
+  draw: () => draw(ctx, art, game),
+  fonts: ['10px "Press Start 2P"'],
+  height,
+  load: () => [loadArt(), questions.loaded],
+  ready: ([loaded]) => {
+    art = loaded;
+    game.high = loadHigh();
+    game.level = 1;
+    startMathClock(game);
+    setUpRealm(game);
+    resetSnake(game);
+    input = bindInput(canvas, { onKey, onSteer, onTap }, {
+      boost: document.getElementById("boost-btn"),
+      power: document.getElementById("power-btn"),
+    });
+  },
+  run: { id: "jormungandr", score: () => game.score },
+  update,
+  width,
+});

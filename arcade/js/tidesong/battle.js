@@ -2,14 +2,15 @@
 // companion, then sing or dance to capture it. Every creature has a heart
 // song: the right one makes capture far more likely, and legendaries ignore
 // every other song. Resolves "caught", "won", "fled" or "blackout".
-import { catchRates, creatureById, movesFor, statsFor, xpForLevel, xpReward } from "./creatures.js";
+import { catchRates, creatureById, movesFor, statsFor, xpReward } from "./creatures.js";
 import { fxImpact, launchFx } from "./battleFx.js";
+import { applyItem, itemTargets } from "./itemEffects.js";
+import { gainXp, member, team } from "./members.js";
 import { elementInfo, items, moves, songById, strongAgainst, typeMultiplier } from "./data.js";
-import { addCaptured, claimLegendKey, hasCaught, learnReaction, markSeen, playerMoves, playerStats, useUpItem } from "./state.js";
+import { addCaptured, claimLegendKey, hasCaught, learnReaction, markSeen, useUpItem } from "./state.js";
 import { zones } from "./zones.js";
 import { clamp } from "./util.js";
 
-const maxLevel = 60;
 const songMultipliers = { heart: 2.6, liked: 1.35, none: 0.45 };
 // Legendaries only answer their heart song, so when they hear it the odds
 // get a big extra boost on top of the usual heart-song multiplier.
@@ -20,45 +21,9 @@ const reactionText = {
   none: "seems unmoved.",
 };
 
-function fighterOf(battle) {
-  const { state } = battle;
-  if (battle.fighter === "you") {
-    const stats = playerStats(state);
-    return {
-      element: "none",
-      getHp: () => {
-        return state.player.hp;
-      },
-      level: state.player.level,
-      maxHp: stats.hp,
-      moves: playerMoves(state),
-      name: state.avatar.name,
-      setHp: (hp) => {
-        state.player.hp = hp;
-      },
-      stats,
-    };
-  }
-  const c = state.party.find((p) => {
-    return p.uid === battle.fighter;
-  });
-  const species = creatureById(c.species);
-  const stats = statsFor(species, c.level);
-  return {
-    creature: c,
-    element: species.element,
-    getHp: () => {
-      return c.hp;
-    },
-    level: c.level,
-    maxHp: stats.hp,
-    moves: movesFor(species, c.level),
-    name: species.name,
-    setHp: (hp) => {
-      c.hp = hp;
-    },
-    stats,
-  };
+// The member fighting right now (you or a companion).
+function fighterOf(b) {
+  return member(b.state, b.fighter);
 }
 
 function damage(level, atk, def, moveId, attackerElement, defenderElement) {
@@ -124,7 +89,7 @@ async function wildAttack(b) {
   const missed = Math.random() < 0.06;
   const result = damage(wild.level, wild.stats.atk, f.stats.def, moveId, wild.species.element, f.element);
   await strike(b, `${wild.species.name} used ${moves[moveId].name}!`, moveId, "wild", missed, () => {
-    f.setHp(hpAfterHit(f.getHp(), f.maxHp, result.amount));
+    f.hp = hpAfterHit(f.hp, f.maxHp, result.amount);
     b.scene.hit = { time: performance.now(), who: "ally" };
     b.sound("hurt");
   });
@@ -135,34 +100,26 @@ async function wildAttack(b) {
   await effectLine(b.say, result);
 }
 
-function levelUp(entity, gain) {
-  entity.xp += gain;
-  let grew = 0;
-  while (entity.level < maxLevel && entity.xp >= xpForLevel(entity.level + 1)) {
-    entity.level += 1;
-    grew += 1;
-  }
-  return grew;
-}
-
 // Names everyone who earns XP from this battle: you, plus each team member
 // who took part and is still standing.
 function xpLine(b, gain) {
-  const { state } = b;
-  const names = [];
-  for (const uid of b.participants) {
-    if (uid === "you") {
-      names.push(state.avatar.name);
-      continue;
-    }
-    const c = state.party.find((p) => {
-      return p.uid === uid;
-    });
-    if (c && c.hp > 0) names.push(creatureById(c.species).name);
-  }
+  const names = earners(b).map((m) => {
+    return m.name;
+  });
   if (names.length === 0) return `You earned ${gain} XP.`;
   const who = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
   return `${who} ${names.length === 1 ? "earned" : "each earned"} ${gain} XP.`;
+}
+
+// Everyone who took part and is still standing (you always count).
+function earners(b) {
+  return [...b.participants]
+    .map((id) => {
+      return member(b.state, id);
+    })
+    .filter((m) => {
+      return m && (m.id === "you" || m.hp > 0);
+    });
 }
 
 async function reward(b) {
@@ -183,29 +140,10 @@ async function reward(b) {
     await b.say(`${wild.species.name} left you a ${items[key].name}!${opens ? ` The way into ${opens.name} is open.` : ""}`);
   }
   await b.say(xpLine(b, gain));
-  for (const uid of b.participants) {
-    if (uid === "you") {
-      const before = playerStats(state);
-      const grew = levelUp(state.player, gain);
-      if (grew) {
-        const after = playerStats(state);
-        state.player.hp = Math.min(after.hp, state.player.hp + after.hp - before.hp);
-        b.sound("level");
-        await b.say(`${state.avatar.name} grew to level ${state.player.level}!`);
-      }
-      continue;
-    }
-    const c = state.party.find((p) => {
-      return p.uid === uid;
-    });
-    if (!c || c.hp <= 0) continue;
-    const species = creatureById(c.species);
-    const before = statsFor(species, c.level).hp;
-    const grew = levelUp(c, gain);
-    if (grew) {
-      c.hp = Math.min(statsFor(species, c.level).hp, c.hp + statsFor(species, c.level).hp - before);
+  for (const m of earners(b)) {
+    if (gainXp(state, m.id, gain)) {
       b.sound("level");
-      await b.say(`${species.name} grew to level ${c.level}!`);
+      await b.say(`${m.name} grew to level ${m.raw.level}!`);
     }
   }
 }
@@ -311,51 +249,36 @@ async function useBag(b) {
 async function useOnTarget(b, id) {
   const { state } = b;
   const item = items[id];
-  const reviving = item.kind === "revive";
-  const targets = [];
-  if (!reviving) {
-    targets.push({ label: state.avatar.name, sub: `${state.player.hp}/${playerStats(state).hp} HP`, value: "you" });
-  }
-  state.party.forEach((c) => {
-    const species = creatureById(c.species);
-    const max = statsFor(species, c.level).hp;
-    if (reviving === c.hp <= 0) targets.push({ label: species.name, sub: `${c.hp}/${max} HP`, value: c.uid });
-  });
+  const targets = itemTargets(state, id);
   if (targets.length === 0) {
-    await b.say(reviving ? "Nobody needs reviving." : "Nobody can use that.");
+    await b.say(item.kind === "revive" ? "Nobody needs reviving." : "Nobody can use that.");
     return false;
   }
-  targets.push({ label: "Back", tone: "ghost", value: null });
-  const who = await b.choose(`Use ${item.name} on...`, targets);
-  if (!who) return false;
-  useUpItem(state, id);
-  if (who === "you") {
-    const max = playerStats(state).hp;
-    state.player.hp = Math.min(max, state.player.hp + item.value);
-    await b.say(`${state.avatar.name} feels better (${state.player.hp}/${max} HP).`);
-    return true;
-  }
-  const c = state.party.find((p) => {
-    return p.uid === who;
+  const options = targets.map((m) => {
+    return { label: m.name, sub: `${m.hp}/${m.maxHp} HP`, value: m.id };
   });
-  const species = creatureById(c.species);
-  const max = statsFor(species, c.level).hp;
-  c.hp = reviving ? Math.ceil(max * item.value) : Math.min(max, c.hp + item.value);
-  await b.say(`${species.name} ${reviving ? "is back on its fins" : "feels better"} (${c.hp}/${max} HP).`);
+  options.push({ label: "Back", tone: "ghost", value: null });
+  const who = await b.choose(`Use ${item.name} on...`, options);
+  if (!who) return false;
+  const done = applyItem(state, id, member(state, who));
+  const how = done.revived ? "is back on its fins" : "feels better";
+  await b.say(`${done.name} ${how} (${done.hp}/${done.maxHp} HP).`);
   return true;
 }
 
 async function switchFighter(b) {
   const { state } = b;
-  const options = [];
-  if (b.fighter !== "you") {
-    options.push({ label: state.avatar.name, sub: `You · ${state.player.hp} HP`, value: "you" });
-  }
-  state.party.forEach((c) => {
-    if (c.uid === b.fighter || c.hp <= 0) return;
-    const species = creatureById(c.species);
-    options.push({ color: elementInfo[species.element].color, label: species.name, sub: `Lv ${c.level} · ${c.hp} HP`, value: c.uid });
-  });
+  const options = team(state)
+    .filter((m) => {
+      return m.id !== b.fighter && (m.id === "you" || m.hp > 0);
+    })
+    .map((m) => {
+      if (m.id === "you") {
+        return { label: m.name, sub: `You · ${m.hp} HP`, value: "you" };
+      }
+      const color = elementInfo[m.element].color;
+      return { color, label: m.name, sub: `Lv ${m.level} · ${m.hp} HP`, value: m.id };
+    });
   if (options.length === 0) {
     await b.say("There's nobody else ready to fight.");
     return false;
@@ -390,7 +313,7 @@ const lowHpShare = 1 / 3;
 
 async function lowHpHint(b, f, before) {
   const line = f.maxHp * lowHpShare;
-  if (f.getHp() > line || before <= line) return;
+  if (f.hp > line || before <= line) return;
   const heal = ["salve", "tonic"].find((id) => {
     return b.state.items[id] > 0;
   });
@@ -404,10 +327,10 @@ async function lowHpHint(b, f, before) {
 
 // The wild creature's turn, then checks for fainting.
 async function enemyTurn(b) {
-  const before = fighterOf(b).getHp();
+  const before = fighterOf(b).hp;
   await wildAttack(b);
   const f = fighterOf(b);
-  if (f.getHp() > 0) {
+  if (f.hp > 0) {
     await lowHpHint(b, f, before);
     return null;
   }

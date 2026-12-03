@@ -8,6 +8,8 @@ const sceneOrder = [];
 // Bump a region's tag whenever its scene file is repainted, so browsers
 // holding the old picture fetch the new one.
 const sceneVersions = { fangshore: "den1" };
+// The same for lair pictures.
+const lairVersions = { fluvius: "map1", frostveil: "map1" };
 
 function load(path) {
   if (cache.has(path)) return cache.get(path);
@@ -76,7 +78,8 @@ export function townPicture(zone) {
 }
 
 export function lairPicture(zone) {
-  return `${root}lairs/${zone}.jpg`;
+  const tag = lairVersions[zone];
+  return `${root}lairs/${zone}.jpg${tag ? `?v=${tag}` : ""}`;
 }
 
 export function oceanMapUrl() {
@@ -91,6 +94,6 @@ export function whenLoaded(zone) {
       return null;
     });
   };
-  sceneImage(zone);
-  return Promise.all([wait(load(`zones/${zone}.jpg`)), wait(load("ocean-map.jpg"))]);
+  // The same tagged path the scene is drawn from, so it loads only once.
+  return Promise.all([wait(load(touchScene(zone))), wait(load("ocean-map.jpg"))]);
 }

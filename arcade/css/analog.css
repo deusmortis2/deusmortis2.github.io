@@ -1,0 +1,581 @@
+/* Analog Appétit. Everything is scoped under #aa so the arcade's own
+   .btn, --ink and friends don't clash. */
+#aa {
+  box-sizing: border-box;
+  --ink: #f6ead2;
+  --muted: #c9b593;
+  --panel: #1d1a26;
+  --panel-2: #2b2636;
+  --edge: #8a7a5c;
+  --gold: #f0c86a;
+  --good: #8fd694;
+  --bad: #ef8a7a;
+  --page: #110f16;
+}
+
+
+
+#aa, #aa * { box-sizing: border-box; }
+
+#aa {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  min-height: 100vh;
+  justify-content: center;
+}
+
+/* Top bar */
+#aa #hud {
+  width: min(100%, calc((100vh - 90px) * 1.7917));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
+}
+#aa #hud[hidden] { display: none; }
+#aa #hud .stats { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 18px; }
+#aa #hud .stats .good { color: var(--good); }
+#aa #hud .stats .owed { color: #e8a87c; }
+#aa #hud nav { display: flex; gap: 6px; }
+
+/* Stage: everything inside scales with its width (cqw units). */
+#aa #stage {
+  position: relative;
+  width: min(100%, calc((100vh - 90px) * 1.7917));
+  aspect-ratio: 1376 / 768;
+  overflow: hidden;
+  border: 3px solid var(--edge);
+  border-radius: 6px;
+  container-type: inline-size;
+  background: #000;
+  image-rendering: pixelated;
+}
+#aa:fullscreen { background: var(--page); }
+#aa #stage .bg { position: absolute; inset: 0; background-size: 100% 100%; }
+#aa #stage .layer, #aa #stage .actors { position: absolute; inset: 0; pointer-events: none; }
+#aa #stage .layer > * { pointer-events: auto; }
+
+#aa .actor {
+  position: absolute;
+  transform-origin: 50% 100%;
+  transform: translate(-50%, -100%) rotate(var(--lean, 0deg));
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0.3cqw 0.2cqw rgba(0, 0, 0, 0.45));
+}
+#aa .front {
+  position: absolute;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+#aa .actor.flip { transform: translate(-50%, -100%) scaleX(-1); }
+#aa .actor.walking { animation: bob 0.32s steps(2) infinite; }
+/* Walkers with a gait bob inside their own frames. */
+#aa .actor.gait.walking { animation: none; }
+@keyframes bob { 50% { margin-top: -0.4cqw; } }
+
+/* Buttons */
+#aa .btn {
+  font: inherit;
+  font-size: 1.5cqw;
+  color: #241c12;
+  background: var(--gold);
+  border: 2px solid #5a4320;
+  border-radius: 4px;
+  padding: 0.5cqw 1.1cqw;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #5a4320;
+}
+#aa .btn:hover:not(:disabled) { filter: brightness(1.08); }
+#aa .btn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #5a4320; }
+#aa .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+#aa .btn.ghost { background: var(--panel-2); color: var(--ink); border-color: var(--edge); box-shadow: 0 3px 0 #000; }
+#aa .btn.small { font-size: 1.25cqw; padding: 0.3cqw 0.8cqw; }
+#aa .btn.big { font-size: 2.1cqw; padding: 0.9cqw 2.4cqw; }
+#aa .btn.block { display: block; width: 100%; margin: 0 0 0.8cqw; text-align: left; }
+#aa #hud .btn { font-size: 15px; padding: 4px 10px; }
+
+/* Scene props */
+#aa .prop { position: absolute; }
+#aa .sign {
+  transform: translateX(-50%);
+  background: rgba(29, 26, 38, 0.88);
+  border: 2px solid var(--edge);
+  border-radius: 4px;
+  padding: 0.4cqw 1.6cqw;
+  text-align: center;
+  font-size: 2cqw;
+  color: var(--gold);
+}
+/* The café's name chalked over the painted one on the back blackboard. */
+#aa .chalkname, #aa #stage .layer > .chalkname {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #33372e;
+  pointer-events: none;
+}
+#aa .chalkname span {
+  white-space: nowrap;
+  font-family: "Courier New", monospace;
+  font-weight: bold;
+  font-size: 1.15cqw;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #dfe8d6;
+  text-shadow: 0 0 0.15cqw rgba(223, 232, 214, 0.5);
+}
+#aa .sign small { display: block; font-size: 1.2cqw; color: var(--muted); }
+#aa .sign.neon { color: #8ff4ff; border-color: #3fa9c4; text-shadow: 0 0 0.6cqw #3fd2ff; }
+/* Sugarloop Lane's rose-gold neon (the donut supply store and Circuit Donuts). */
+#aa .sign.neon.rose { color: #ffd2c2; border-color: #c4786a; text-shadow: 0 0 0.6cqw #ff9a86; }
+/* Travel: the district selector above each district's places. */
+#aa .districts { display: flex; gap: 0.8cqw; margin: 0 0 1cqw; flex-wrap: wrap; }
+#aa .districts .btn.district { flex: 1 1 0; text-align: center; }
+#aa .districts .btn.district:not(.on):not(:disabled) { background: var(--panel-2); color: var(--ink); border-color: var(--edge); box-shadow: 0 3px 0 #000; }
+#aa .aa-note.locked { margin-top: 0; }
+#aa .actions {
+  right: 1.5cqw;
+  bottom: 1.5cqw;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.8cqw;
+  max-width: 28cqw;
+}
+#aa .actions .hint {
+  margin: 0;
+  background: rgba(29, 26, 38, 0.9);
+  border: 2px solid var(--bad);
+  padding: 0.6cqw;
+  font-size: 1.3cqw;
+}
+#aa .working {
+  transform: translateX(-50%);
+  font-size: 4cqw;
+  color: #8ff4ff;
+  animation: spin 1s linear infinite;
+}
+@keyframes spin { to { transform: translateX(-50%) rotate(360deg); } }
+
+/* Title */
+#aa .aa-title .bg { filter: brightness(0.45) saturate(0.8); }
+#aa .title-card {
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+#aa .title-card h1 {
+  margin: 0;
+  font-size: 7cqw;
+  color: var(--gold);
+  text-shadow: 0.4cqw 0.4cqw 0 #3a2410;
+  letter-spacing: 0.2cqw;
+}
+#aa .title-card h1 span { color: var(--ink); }
+#aa .title-card p { font-size: 2cqw; color: var(--muted); margin: 0.5cqw 0 3cqw; }
+#aa .title-btns { display: flex; gap: 2cqw; }
+
+/* Dialogue box (sits over the box painted into the office art) */
+#aa .dialogue {
+  position: absolute;
+  left: 7.6%;
+  width: 85.4%;
+  bottom: 0;
+  height: 26%;
+  background: var(--panel);
+  border: 0.35cqw solid #7d7f8e;
+  border-bottom: 0;
+  border-radius: 0.8cqw 0.8cqw 0 0;
+  padding: 1.2cqw 2cqw 1cqw 1.6cqw;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto 1fr auto;
+  column-gap: 1.6cqw;
+  cursor: pointer;
+  z-index: 200;
+}
+#aa .dialogue[hidden] { display: none; }
+#aa .dialogue .face {
+  grid-row: 1 / span 3;
+  width: 9cqw;
+  height: 9cqw;
+  object-fit: contain;
+  background: #3b2a24;
+  border: 0.3cqw solid #7d7f8e;
+  image-rendering: pixelated;
+}
+#aa .dialogue .face[hidden] { display: none; }
+#aa .dialogue .who { color: var(--gold); font-size: 2cqw; font-weight: 600; }
+#aa .dialogue .who[hidden] { display: none; }
+#aa .dialogue .text { margin: 0.3cqw 0 0; font-size: 2.05cqw; line-height: 1.3; }
+#aa .dialogue .choices { display: flex; flex-wrap: wrap; gap: 1cqw; }
+#aa .dialogue .more {
+  position: absolute;
+  right: 1.4cqw;
+  bottom: 1cqw;
+  color: var(--gold);
+  font-size: 1.6cqw;
+  animation: blink 0.8s steps(2) infinite;
+}
+#aa .dialogue .more[hidden] { display: none; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* Modal */
+#aa .modal {
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 6, 12, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 300;
+}
+#aa .modal[hidden] { display: none; }
+#aa .modal .aa-panel {
+  position: relative;
+  width: 44cqw;
+  max-height: 92%;
+  overflow: auto;
+  background: var(--panel);
+  border: 0.3cqw solid var(--edge);
+  border-radius: 0.8cqw;
+  padding: 1.6cqw 2cqw;
+  font-size: 1.5cqw;
+}
+#aa .modal.wide .aa-panel { width: 70cqw; }
+#aa .modal h2 { margin: 0 3cqw 1cqw 0; color: var(--gold); font-size: 2.3cqw; }
+#aa .modal h3 { margin: 1.2cqw 0 0.5cqw; color: var(--gold); font-size: 1.7cqw; }
+#aa .modal p { margin: 0.4cqw 0 1cqw; }
+#aa .modal .x {
+  position: absolute;
+  top: 1cqw;
+  right: 1cqw;
+  font: inherit;
+  font-size: 1.8cqw;
+  background: none;
+  border: 0;
+  color: var(--ink);
+  cursor: pointer;
+}
+#aa .aa-note { color: var(--muted); font-size: 1.3cqw; }
+#aa .ok { color: var(--good); }
+#aa .no { color: var(--bad); }
+
+#aa .slot { display: flex; gap: 0.8cqw; align-items: flex-start; }
+#aa .slot .btn.block { flex: 1; }
+#aa .gender { display: flex; justify-content: center; gap: 4cqw; padding: 1cqw 0; }
+#aa .btn.sym {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6cqw;
+  width: 11cqw;
+  height: 11cqw;
+  padding: 0;
+  line-height: 1;
+  text-align: center;
+}
+#aa .btn.sym b { font-size: 4.8cqw; font-weight: normal; }
+#aa .btn.sym span { font-size: 1.6cqw; }
+#aa .btn.sym[data-g="m"] { background: #7fb2e8; }
+#aa .btn.sym[data-g="f"] { background: #f0a3c4; }
+#aa .name-form { display: flex; flex-wrap: wrap; align-items: center; gap: 1.2cqw; }
+#aa .name-form img { height: 10cqw; image-rendering: pixelated; }
+#aa .name-form input {
+  font: inherit;
+  font-size: 2.2cqw;
+  width: 16cqw;
+  padding: 0.4cqw 0.8cqw;
+  background: #fff8e8;
+  color: #241c12;
+  border: 2px solid var(--edge);
+  border-radius: 4px;
+}
+
+#aa table.shop { width: 100%; border-collapse: collapse; }
+#aa table.shop td { padding: 0.5cqw 0.6cqw; border-bottom: 1px solid #3a3346; vertical-align: middle; }
+#aa table.shop td:last-child { text-align: right; white-space: nowrap; }
+#aa table.shop small { color: var(--muted); }
+
+#aa .chips { display: flex; flex-wrap: wrap; gap: 0.6cqw; margin-bottom: 1cqw; }
+#aa .chip {
+  font: inherit;
+  font-size: 1.35cqw;
+  background: var(--panel-2);
+  color: var(--ink);
+  border: 2px solid var(--edge);
+  border-radius: 2cqw;
+  padding: 0.3cqw 1cqw;
+  cursor: pointer;
+}
+#aa .chip.on { background: var(--good); color: #13240f; border-color: #3d7a3f; }
+#aa .ideas, #aa .summary, #aa .book ul { padding-left: 1.6cqw; margin: 0.4cqw 0; }
+#aa .ideas li, #aa .book li { margin-bottom: 0.4cqw; }
+#aa .book { display: grid; grid-template-columns: 1fr 1fr; gap: 0 2cqw; }
+#aa .book .full { grid-column: 1 / -1; }
+#aa .book .log li { color: var(--muted); }
+
+/* Walking: the Q prompt, controls hint, order bubbles and debug outlines */
+#aa .qtag {
+  transform: translate(-50%, -100%);
+  background: rgba(29, 26, 38, 0.92);
+  border: 2px solid var(--gold);
+  border-radius: 4px;
+  padding: 0.2cqw 0.8cqw;
+  font-size: 1.35cqw;
+  white-space: nowrap;
+  cursor: pointer;
+  z-index: 150;
+}
+#aa .qtag[hidden] { display: none; }
+#aa .qtag.off { opacity: 0.6; border-color: var(--muted); }
+#aa .qtag.off b { background: var(--muted); }
+/* A worker given a pep talk glows while the boost lasts. */
+#aa .actor.pepped {
+  filter: drop-shadow(0 0.3cqw 0.2cqw rgba(0, 0, 0, 0.45)) drop-shadow(0 0 0.6cqw #ffd76a);
+}
+#aa .qtag b {
+  display: inline-block;
+  min-width: 1.8cqw;
+  margin-right: 0.3cqw;
+  background: var(--gold);
+  color: #241c12;
+  border-radius: 3px;
+  text-align: center;
+}
+#aa .walkhelp {
+  left: 1cqw;
+  top: 1cqw;
+  background: rgba(29, 26, 38, 0.75);
+  border-radius: 4px;
+  padding: 0.2cqw 0.8cqw;
+  font-size: 1.15cqw;
+  color: var(--muted);
+  pointer-events: none;
+}
+#aa .bubble {
+  transform: translate(-50%, -100%);
+  background: #fff8e8;
+  color: #241c12;
+  border: 2px solid #5a4320;
+  border-radius: 50%;
+  width: 2.8cqw;
+  height: 2.8cqw;
+  line-height: 2.4cqw;
+  text-align: center;
+  font-size: 2cqw;
+  font-weight: 600;
+  z-index: 140;
+  pointer-events: none;
+  animation: hop 0.8s ease-in-out infinite;
+}
+#aa .bubble.cross { background: var(--bad); }
+@keyframes hop { 50% { margin-top: -0.5cqw; } }
+#aa .walls { inset: 0; z-index: 120; }
+#aa #stage .layer > .walls, #aa #stage .layer > .walkhelp { pointer-events: none; }
+#aa .walls svg { width: 100%; height: 100%; }
+#aa .dialogue .face { object-fit: cover; object-position: 50% 0; }
+
+#aa .toast {
+  position: absolute;
+  top: 6cqw;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--panel);
+  border: 2px solid var(--gold);
+  border-radius: 4px;
+  padding: 0.6cqw 1.4cqw;
+  font-size: 1.5cqw;
+  margin: 0;
+  z-index: 400;
+}
+#aa .toast[hidden] { display: none; }
+
+body.busy #hud nav { pointer-events: none; opacity: 0.4; }
+
+@media (max-width: 700px) {
+  #aa #hud .stats { font-size: 14px; }
+  #aa #hud .btn { font-size: 13px; padding: 3px 7px; }
+}
+
+/* The arcade's .btn is uppercase with chunky shadows; undo what ours doesn't set. */
+#aa .btn, #aa .chip { font-family: "Nunito", system-ui, sans-serif; text-transform: none; line-height: 1.25; text-decoration: none; }
+#aa { width: 100%; font-family: "Nunito", system-ui, sans-serif; line-height: 1.35; min-height: 0; padding: 0 0 8px; color: var(--ink); }
+#aa #hud, #aa #stage { width: min(100%, calc((100vh - 240px) * 1.7917)); }
+#aa:fullscreen #hud, #aa:fullscreen #stage { width: min(100%, calc((100vh - 70px) * 1.7917)); }
+#aa:fullscreen { justify-content: center; }
+
+/* Hiring: the Help Wanted card in the front window */
+#aa .sign.wanted {
+  background: #f6ecd2;
+  color: #7a1f12;
+  border-color: #7a1f12;
+  transform: translate(-50%, 0) rotate(-4deg);
+  font-size: 1.3cqw;
+  padding: 0.3cqw 0.9cqw;
+  z-index: 90;
+}
+#aa .sign.wanted small { color: #3b2a14; }
+
+/* Service: the order tickets, the glowing next station, what the player
+   holds and the little signs over the stove and the pass */
+#aa .tickets {
+  right: 1cqw;
+  top: 1cqw;
+  width: 25cqw;
+  max-height: 60%;
+  overflow: hidden;
+  background: rgba(29, 26, 38, 0.9);
+  border: 2px solid var(--edge);
+  border-radius: 4px;
+  padding: 0.5cqw 0.8cqw;
+  font-size: 1.1cqw;
+  z-index: 130;
+  pointer-events: none;
+}
+#aa .tickets h4 { margin: 0 0 0.3cqw; color: var(--gold); font-size: 1.3cqw; }
+#aa .tickets h4 small { color: var(--muted); font-weight: 400; font-size: 1cqw; }
+#aa .tickets ol { list-style: none; margin: 0; padding: 0; }
+#aa .tickets li { border-top: 1px solid #3a3346; padding: 0.3cqw 0; }
+#aa .tickets li.next .who b { color: var(--gold); }
+#aa .tickets .who { display: flex; align-items: center; gap: 0.5cqw; }
+#aa .tickets .pat { flex: 1; height: 0.6cqw; min-width: 3cqw; background: #3a3346; border-radius: 1cqw; overflow: hidden; }
+#aa .tickets .pat i { display: block; height: 100%; background: var(--good); }
+#aa .tickets li.late .pat i { background: var(--bad); }
+#aa .tickets .steps { display: flex; flex-wrap: wrap; gap: 0.2cqw 0.6cqw; color: var(--muted); }
+#aa .tickets .st.done { color: var(--good); }
+#aa .tickets .st.now { color: var(--gold); font-weight: 700; }
+#aa .tickets p { margin: 0.3cqw 0 0; }
+#aa .tickets .carry { color: var(--ink); }
+#aa .tickets .hint { color: var(--gold); }
+#aa .tickets .none { color: var(--muted); }
+#aa .station {
+  width: 5cqw;
+  height: 1.6cqw;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+}
+#aa .station.next {
+  opacity: 1;
+  border: 0.25cqw solid #ffd76a;
+  box-shadow: 0 0 1.2cqw #ffd76a, inset 0 0 0.8cqw #ffd76a;
+  animation: glowpulse 1s ease-in-out infinite;
+}
+@keyframes glowpulse { 50% { opacity: 0.45; } }
+#aa .held {
+  transform: translate(-50%, -100%);
+  font-size: 2cqw;
+  z-index: 145;
+  pointer-events: none;
+  filter: drop-shadow(0 0 0.3cqw #000);
+}
+#aa .held[hidden], #aa .kitsign[hidden] { display: none; }
+#aa .kitsign {
+  transform: translateX(-50%);
+  background: rgba(29, 26, 38, 0.88);
+  border: 2px solid var(--gold);
+  border-radius: 4px;
+  padding: 0.1cqw 0.6cqw;
+  font-size: 1.15cqw;
+  white-space: nowrap;
+  z-index: 135;
+  pointer-events: none;
+}
+#aa .bubble.seat { font-size: 1.6cqw; }
+#aa .bubble.next { outline: 0.3cqw solid #ffd76a; box-shadow: 0 0 1.2cqw #ffd76a; }
+#aa .chip { margin: 0; }
+
+/* Staff loyalty: the meter in the dialogue box while talking to a worker,
+   and the "!" over a worker with something on their mind. */
+#aa .dialogue .meter {
+  position: absolute;
+  right: 2cqw;
+  top: 1cqw;
+  display: flex;
+  align-items: center;
+  gap: 0.7cqw;
+  font-size: 1.45cqw;
+  color: var(--muted);
+  pointer-events: none;
+}
+#aa .meter .bar {
+  display: inline-block;
+  width: 16cqw;
+  height: 1.3cqw;
+  background: #3b2a24;
+  border: 0.2cqw solid #7d7f8e;
+  border-radius: 0.4cqw;
+  overflow: hidden;
+}
+#aa .meter .bar i { display: block; height: 100%; background: var(--band); }
+#aa .meter b { color: var(--band); font-size: 1.7cqw; min-width: 3cqw; }
+#aa .meter em { color: #ffd76a; font-style: normal; font-weight: 600; }
+#aa .meter.low { --band: #e0574a; }
+#aa .meter.mid { --band: #e7a33c; }
+#aa .meter.good { --band: var(--good); }
+#aa .meter.loyal { --band: #ffd76a; }
+#aa .bubble.grumble { background: #ffd76a; }
+#aa .summary .staffnote { color: var(--gold); }
+/* A loyalty talk can need two rows of answers: let the box grow upwards
+   (only in the café, never over the office's painted box). */
+#aa .dialogue:has(.meter) { height: auto; min-height: 26%; }
+#aa .name-form input.wide { width: 24cqw; }
+
+/* Rye Street (Level 3): the gold neon of Crust & Cut Supply and Circuit
+   Subs, the sandwich shop's swinging door and its prep signs. */
+#aa .sign.neon.gold { color: #ffe9a8; border-color: #c49a3a; text-shadow: 0 0 0.6cqw #ffc44d; }
+#aa .front[hidden] { display: none; }
+#aa .kitsign.tray-sign { font-size: 0.95cqw; padding: 0 0.4cqw; z-index: 60; }
+#aa .kitsign.tray-sign.empty { border-color: var(--bad); color: #ffb3a8; }
+#aa .bubble.need {
+  width: auto;
+  height: auto;
+  border-radius: 6px;
+  padding: 0.1cqw 0.6cqw;
+  line-height: 1.6cqw;
+  font-size: 1.1cqw;
+  white-space: nowrap;
+  background: #ffe0d8;
+  border-color: var(--bad);
+}
+#aa .bubble.need[hidden] { display: none; }
+#aa .tickets .st .warn { color: var(--bad); font-style: normal; font-weight: 700; }
+
+/* Ember Row (Level 4): the cyan neon of Nova Pantry and Circuit Slice, the
+   pizza shop's green chalkboard, the recipe card of the pizza in hand and
+   the short words over a station that refuses ("Vegetables first!"). */
+#aa .sign.neon.cyan { color: #b8fbff; border-color: #2fc4d6; text-shadow: 0 0 0.6cqw #29e6ff; }
+#aa .pizzashop .chalkname, #aa #stage.pizzashop .layer > .chalkname { background: #2c3528; }
+#aa .recipecard {
+  left: 0.8%;
+  top: 14%;
+  width: 17cqw;
+  padding: 0.5cqw 0.8cqw;
+  border-radius: 6px;
+  background: #fff7e6;
+  border: 2px solid #b5763a;
+  color: #3a2614;
+  font-size: 1.05cqw;
+  line-height: 1.45;
+  z-index: 70;
+  pointer-events: none;
+}
+#aa .recipecard[hidden] { display: none; }
+#aa .recipecard h5 { margin: 0 0 0.2cqw; font-size: 1.2cqw; }
+#aa .recipecard h5 small { font-weight: normal; color: #7a5a3a; }
+#aa .recipecard ol { margin: 0; padding-left: 1.4cqw; }
+#aa .recipecard b { display: inline-block; min-width: 4.2cqw; }
+#aa .recipecard .done { text-decoration: line-through; color: #8a7a68; }
+#aa .recipecard .none { color: #8a7a68; font-style: italic; }
+#aa .bubble.need.say { z-index: 80; }

@@ -132,6 +132,14 @@
     }
   }
 
+  // How far shots from weapon w scatter for ch right now: wider on the
+  // move and in the air, times mul (aiming down sights narrows it).
+  function spreadFor(ch, w, mul) {
+    const moving = Math.hypot(ch.vel.x, ch.vel.z) > 1;
+    const air = ch.onGround ? 0 : w.airSpread;
+    return (w.spread + (moving ? w.moveSpread : 0) + air) * mul;
+  }
+
   function fire(shooter, origin, dir, spread, fxFrom) {
     const w = G.WEAPONS[shooter.weaponIdx];
     const totals = new Map();
@@ -181,11 +189,8 @@
       return false;
     }
     ch.ammo[idx] -= 1;
-    ch.fireCd = w.interval * (o.mul || 1);
-    const moving = Math.hypot(ch.vel.x, ch.vel.z) > 1;
-    let spread = w.spread + (moving ? w.moveSpread : 0) + (ch.onGround ? 0 : w.airSpread);
-    spread *= o.spreadMul || 1;
-    fire(ch, origin, dir, spread, fxFrom);
+    ch.fireCd = w.interval * (o.mul ?? 1);
+    fire(ch, origin, dir, spreadFor(ch, w, o.spreadMul ?? 1), fxFrom);
     ch.recoil = 1;
     // Fire Blast throws its pouch out and back (see Character.animate).
     if (w.id === 'scatter') ch.throwT = THROW_TIME;
@@ -256,6 +261,7 @@
   }
 
   G.combat = {
+    spreadFor,
     setChars,
     raycast,
     damageChar,

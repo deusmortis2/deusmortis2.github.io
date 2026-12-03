@@ -664,7 +664,7 @@
   flex: none;
   height: clamp(70px, 16cqw, 150px);
   background-size: cover;
-  background-position: center 40%;
+  background-position: center 70%;
   border-bottom: 3px solid var(--ts-edge);
 }
 

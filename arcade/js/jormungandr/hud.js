@@ -2,6 +2,7 @@
 // realm intro, get ready, game over).
 import { drawFitted } from "./art.js";
 import { height, realmFor, width } from "./board.js";
+import { free } from "../edition.js";
 
 const cream = "#ece6d2";
 const font = (size) => `${size}px "Press Start 2P"`;
@@ -105,7 +106,7 @@ function drawIntro(game, ctx) {
 // The two game-over choices, as canvas rectangles so they can be clicked.
 export const overButtons = [
   { action: "restart", h: 56, text: "RESTART", w: 300, x: 170, y: 330 },
-  { action: "continue", h: 56, text: "CONTINUE", w: 330, x: 490, y: 330 },
+  { action: "continue", h: 56, text: free ? "CONTINUE" : "CONTINUE: SOLVE 2", w: 330, x: 490, y: 330 },
 ];
 
 export function buttonAt(point) {
@@ -117,7 +118,7 @@ function drawOver(ctx, game) {
   dim(ctx, 0.7);
   label(ctx, "GAME OVER", width / 2, 190, 32, "#ff4d4d");
   label(ctx, `SCORE: ${pad(game.score)}`, width / 2, 250, 14);
-  label(ctx, "Start again, or continue where you fell.", width / 2, 290, 10);
+  label(ctx, free ? "Start again, or continue where you fell. Either way your score starts at 0." : "Start again, or answer 2 to keep going. Either way your score starts at 0.", width / 2, 290, 10);
   overButtons.forEach((b, i) => {
     const on = i === game.overChoice;
     ctx.fillStyle = on ? "#2c6a80" : "#0e1a26";

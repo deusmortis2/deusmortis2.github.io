@@ -12,15 +12,13 @@
   const WIN_SCORE = 3;
   // Seconds each round lasts once the fight starts.
   const ROUND_TIME = 60;
-  // Phase wand reach (from the eye) and recharge between uses.
-  const WAND_RANGE = 11;
-  // A short gap between wand actions, so a held click cannot phase a row
-  // of pieces by accident. There is no limit on how many uses.
-  const WAND_CD = 0.2;
-  // How long the player's wand keeps a piece phased.
-  const WAND_PHASE = 2;
-  // Seconds before box in can be used again.
-  const BOX_CD = 10;
+  // The wand and box in follow the shared rules (G.RULES in core.js), the
+  // same ones the rival plays by. The short wand gap stops a held click
+  // phasing a row of pieces by accident; there is no limit on uses.
+  const WAND_RANGE = G.RULES.wandRange;
+  const WAND_CD = G.RULES.wandCooldown;
+  const WAND_PHASE = G.RULES.wandPhase;
+  const BOX_CD = G.RULES.boxCooldown;
   const KB = G.keybinds;
   const TOUCH = G.touch;
   const V1 = new THREE.Vector3();
@@ -34,11 +32,7 @@
   /* Settings -------------------------------------------------------------- */
 
   const settings = { sens: 1, instant: true, volume: 0.7, difficulty: 'knight', controls: 'auto', graphics: 'classic', aimAssist: 'standard', aimAssistOn: true };
-  try {
-    Object.assign(settings, JSON.parse(localStorage.getItem('spireclash-settings') || '{}'));
-  } catch (e) {
-    // Storage can be unavailable (private windows); defaults are fine.
-  }
+  Object.assign(settings, G.savedSettings);
   function saveSettings() {
     try {
       localStorage.setItem('spireclash-settings', JSON.stringify(settings));
@@ -733,11 +727,17 @@
     return hit;
   }
 
+  // Aiming down sights tightens the spread to this share.
+  const ADS_SPREAD = 0.45;
+  function adsMul() {
+    return ctrl.ads ? ADS_SPREAD : 1;
+  }
+
   function handleShoot() {
     if (!mouseL && !TOUCH.fire) return;
     computeAim();
     player.muzzle(V3);
-    if (G.combat.tryFire(player, EYE, AIM_DIR, V3, { spreadMul: ctrl.ads ? 0.45 : 1 })) {
+    if (G.combat.tryFire(player, EYE, AIM_DIR, V3, { spreadMul: adsMul() })) {
       stats.shots += 1;
     }
   }
@@ -756,15 +756,22 @@
     if (ctrl.mode === 'build') selectWeapon(player.weaponIdx);
   }
 
+  // Moves a duellist the AI controls (the rival, or the player's side when
+  // spectating): its brain decides, then the body moves on its wish.
+  function driveBrain(ch, ai, dt, canAct) {
+    if (canAct) ai.update(dt);
+    else ai.wish.set(0, 0, 0);
+    fallDamage(ch, ch.physics(dt, ai.wish, canAct && ai.jump));
+    ai.jump = false;
+  }
+
   function updatePlayer(dt, canAct) {
     endTouchBuild(canAct);
     if (autoPilot) {
-      if (canAct) autoPilot.update(dt);
-      else autoPilot.wish.set(0, 0, 0);
+      driveBrain(player, autoPilot, dt, canAct);
+      // The camera follows the autopilot's own aim.
       ctrl.yaw = G.lerp(ctrl.yaw, ctrl.yaw + G.angleDiff(ctrl.yaw, player.yaw), Math.min(1, dt * 6));
       ctrl.pitch = G.lerp(ctrl.pitch, G.clamp(player.pitch, -0.6, 0.6), Math.min(1, dt * 4));
-      fallDamage(player, player.physics(dt, autoPilot.wish, canAct && autoPilot.jump));
-      autoPilot.jump = false;
       return;
     }
     // Aim assist steers the view onto the rival before the shot is aimed.
@@ -966,8 +973,7 @@
     setClass(hud.crosshair, 'chb', 'build', !weapon);
 
     const w = W[player.weaponIdx];
-    const moving = Math.hypot(player.vel.x, player.vel.z) > 1;
-    const spread = (w.spread + (moving ? w.moveSpread : 0) + (player.onGround ? 0 : w.airSpread)) * (ctrl.ads ? 0.45 : 1);
+    const spread = G.combat.spreadFor(player, w, adsMul());
     const gap = `${Math.round(5 + spread * 420)}px`;
     if (cache.gap !== gap) {
       cache.gap = gap;
@@ -1148,15 +1154,10 @@
     const d = G.DIFFICULTIES[key];
     applyRival(key, foe);
     brain.setDifficulty(key);
-    if (spectating) {
-      player.setPalette(G.PALETTES.player);
-      G.builds.setTint('player', G.PALETTES.player.glow);
-      autoPilot = new G.AIBrain(player, foe, 'archmage');
-    } else {
-      player.setPalette(G.PALETTES.player);
-      G.builds.setTint('player', G.PALETTES.player.glow);
-      autoPilot = null;
-    }
+    player.setPalette(G.PALETTES.player);
+    G.builds.setTint('player', G.PALETTES.player.glow);
+    // Spectating hands the player's side to an archmage autopilot.
+    autoPilot = spectating ? new G.AIBrain(player, foe, 'archmage') : null;
     $('foe-name').textContent = d.title;
     $('hint').textContent = spectating ? 'Spectating: Esc to leave' : 'Esc to pause';
     score.you = 0;
@@ -1234,6 +1235,8 @@
     if (document.pointerLockElement) document.exitPointerLock();
     $('hud').classList.add('hidden');
     const won = score.you > score.foe;
+    // A match won against a bot counts on the arcade leaderboard (quiz.js).
+    if (won && !spectating && G.onMatchWon) G.onMatchWon(settings.difficulty);
     const d = G.DIFFICULTIES[spectating ? 'archmage' : settings.difficulty];
     $('end-title').textContent = spectating ? `${won ? 'Blue' : 'Red'} Archmage wins` : won ? 'Victory' : 'Defeat';
     $('end-sub').textContent = spectating
@@ -1420,10 +1423,7 @@
     }
     const canAct = state === 'playing';
     updatePlayer(dt, canAct);
-    if (canAct) brain.update(dt);
-    else brain.wish.set(0, 0, 0);
-    fallDamage(foe, foe.physics(dt, brain.wish, canAct && brain.jump));
-    brain.jump = false;
+    driveBrain(foe, brain, dt, canAct);
     G.combat.tick(player, dt);
     G.combat.tick(foe, dt);
     G.builds.update(dt);

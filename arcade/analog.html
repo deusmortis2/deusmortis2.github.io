@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Nunito:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="css/retro.css">
+<link rel="stylesheet" href="css/analog.css">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<title>Analog Appétit</title>
+</head>
+<body class="no-scanlines">
+<header class="topbar">
+  <a class="brand" href="index.html">&lt; ARCADE</a>
+  <nav>
+  </nav>
+</header>
+<main class="screen">
+  <h1 class="heading">ANALOG APPÉTIT</h1>
+  <div id="aa">
+    <header id="hud" hidden>
+      <div class="stats"></div>
+      <nav>
+        <button type="button" class="btn small" data-hud="travel">Travel</button>
+        <button type="button" class="btn small" data-hud="book">Notebook</button>
+        <button type="button" class="btn small" data-hud="menu">Menu</button>
+        <button type="button" class="btn small ghost" data-hud="full" aria-label="Fullscreen">⛶</button>
+      </nav>
+    </header>
+    <div id="stage">
+      <div class="bg"></div>
+      <div class="layer"></div>
+      <div class="actors"></div>
+      <div class="dialogue" hidden>
+        <img class="face" alt="" hidden>
+        <div class="who"></div>
+        <p class="text"></p>
+        <div class="choices"></div>
+        <span class="more" aria-hidden="true">▼</span>
+      </div>
+      <div class="modal" hidden></div>
+      <p class="toast" role="status" hidden></p>
+    </div>
+  </div>
+  <p class="controls wide">
+    Run a hand-made tea shop and out-do the robot café across the street.
+    Walk with WASD or the arrow keys (or click the floor), and press Q to talk
+    to people and robots or use things. Space moves dialogue along. Open your
+    café from the front door, take orders at the counter, buy new ingredients
+    from the grocery's clerk-bot, and get each new recipe approved by Victoria
+    before it goes on your menu. As you catch up with the robots, ask Victoria
+    about hiring staff, then put up a Help Wanted sign and interview whoever
+    applies. A waitress carries the cups out, then a cashier takes the
+    orders, and finally a chef makes the drinks. Once the loan is paid and the
+    team is complete, Victoria can move you up to Level 2: a donut shop in
+    Sugarloop Lane, chosen at the top of the Travel menu, where every donut
+    goes from the shelf to the mixer, the fryer and the finishing bench.
+    Pay that shop's loan and hire its team, and Level 3 opens a sandwich
+    shop on Rye Street: bake the bread, fill the cheese and veg trays from
+    the fridge, and build every sandwich along the counter. Then Level 4
+    opens a pizza shop on Ember Row: read each order's card, pick the right
+    dough, sauce and cheese, add the vegetables before the meats, and bake
+    it in the oven.
+  </p>
+</main>
+<script src="js/analog/districts.js"></script>
+<script src="js/analog/data.js"></script>
+<script src="js/analog/shopdata.js"></script>
+<script src="js/analog/rules.js"></script>
+<script src="js/analog/staffrules.js"></script>
+<script src="js/analog/servicerules.js"></script>
+<script src="js/analog/tearules.js"></script>
+<script src="js/analog/donutrules.js"></script>
+<script src="js/analog/sandwichrules.js"></script>
+<script src="js/analog/pizzarules.js"></script>
+<script src="js/analog/finerules.js"></script>
+<script src="js/analog/save.js"></script>
+<script src="js/analog/ui.js"></script>
+<script src="js/analog/nav.js"></script>
+<script src="js/analog/world.js"></script>
+<script src="js/analog/math.js"></script>
+<script src="js/analog/people.js"></script>
+<script src="js/analog/main.js"></script>
+<script src="js/analog/title.js"></script>
+<script src="js/analog/office.js"></script>
+<script src="js/analog/grocery.js"></script>
+<script src="js/analog/cafe.js"></script>
+<script src="js/analog/donutshop.js"></script>
+<script src="js/analog/swingdoor.js"></script>
+<script src="js/analog/sandwichshop.js"></script>
+<script src="js/analog/pizzashop.js"></script>
+<script src="js/analog/service.js"></script>
+<script src="js/analog/aicafe.js"></script>
+<script src="js/analog/bots.js"></script>
+<script src="js/analog/staff.js"></script>
+<script src="js/analog/loyalty.js"></script>
+<script src="js/analog/crew.js"></script>
+<script src="js/analog/notebook.js"></script>
+<script type="module">
+  // Arcade sign-in, then give each login its own save slots. Modules run
+  // before DOMContentLoaded, so this lands before the game boots.
+  import { gameQuestions } from "./js/game-shell.js";
+  import { initPage } from "./js/ui.js";
+
+  const session = initPage();
+  window.AA.saveScope = session?.username || "guest";
+
+  // The teacher's assigned bank for this game. js/analog/math.js calls
+  // AA.ask every 30 seconds of play; it resolves once one is right.
+  const questions = gameQuestions("analog");
+  window.AA.ask = async (options) => {
+    await questions.loaded;
+    await questions.ask(options);
+  };
+
+  // Signed-in players' saves follow them to any computer. Until
+  // js/analog/cloud.js loads (and replaces this), the slot list waits on it.
+  window.AA.cloud = {
+    push() {},
+    ready: import("./js/analog/cloud.js").then(() => {
+      return window.AA.cloud.ready;
+    }).catch(() => {
+      // Saves stay in this browser only.
+    }),
+  };
+</script>
+</body>
+</html>

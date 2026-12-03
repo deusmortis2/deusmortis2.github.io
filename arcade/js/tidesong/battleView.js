@@ -3,7 +3,7 @@
 // health boxes.
 import { battleImage } from "./art.js";
 import { castMember } from "./avatar.js";
-import { drawFx, lungeOffset } from "./battleFx.js";
+import { drawFx, lungeOffset, spots } from "./battleFx.js";
 import { creatureCanvas } from "./creatureArt.js";
 import { creatureById, statsFor } from "./creatures.js";
 import { elementInfo, songById } from "./data.js";
@@ -120,7 +120,7 @@ function drawWild(ctx, scene, state, now, time) {
     for (let i = 0; i < 6; i += 1) {
       const a = t * 3 + (i / 6) * Math.PI * 2;
       ctx.fillStyle = ["#ffe14d", "#ff8fcf", "#7dffd9"][i % 3];
-      ctx.fillText(i % 2 ? "♪" : "♫", 700 + Math.cos(a) * 130, 150 + Math.sin(a) * 70);
+      ctx.fillText(i % 2 ? "♪" : "♫", spots.wild.x + Math.cos(a) * 130, spots.wild.y + Math.sin(a) * 70);
     }
   }
   const bob = Math.sin(time * 2.2) * 6;
@@ -128,7 +128,7 @@ function drawWild(ctx, scene, state, now, time) {
   const dx = shakeOffset(scene, "wild", now) + lunge.x;
   const size = 230 * scale;
   ctx.globalAlpha = fade;
-  ctx.drawImage(art, 700 - size / 2 + dx, 150 - size / 2 + bob + lunge.y + (230 - size) / 2, size, size);
+  ctx.drawImage(art, spots.wild.x - size / 2 + dx, spots.wild.y - size / 2 + bob + lunge.y + (230 - size) / 2, size, size);
   ctx.globalAlpha = 1;
   const species = wild.species;
   const info = elementInfo[species.element];
@@ -152,7 +152,7 @@ function drawAlly(ctx, scene, state, now, time) {
   const bob = Math.sin(time * 1.8 + 1) * 4 + lunge.y;
   if (fighter === "you") {
     const art = fullCanvas(state.avatar, 290);
-    const x = 220 - art.width / 2 + dx;
+    const x = spots.ally.x - art.width / 2 + dx;
     // Pictures drawn turned to the left are mirrored so the player always
     // faces the wild creature on the right.
     if (castMember(state.avatar).turned === "left") {
@@ -179,7 +179,7 @@ function drawAlly(ctx, scene, state, now, time) {
   if (!c) return;
   const species = creatureById(c.species);
   const art = creatureCanvas(species.id, 210, "right");
-  ctx.drawImage(art, 220 - 105 + dx, 235 - 105 + bob);
+  ctx.drawImage(art, spots.ally.x - 105 + dx, spots.ally.y - 105 + bob);
   const info = elementInfo[species.element];
   infoBox(ctx, 636, 252, {
     hp: c.hp,

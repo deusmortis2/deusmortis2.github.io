@@ -6,21 +6,7 @@
 (function () {
   'use strict';
   const G = window.G;
-
-  function std(colour, extra) {
-    return new THREE.MeshStandardMaterial(Object.assign({ color: colour, roughness: 0.85, metalness: 0.05 }, extra || {}));
-  }
-
-  function mesh(geo, mat, x, y, z, parent, shadow) {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(x, y, z);
-    if (shadow) {
-      m.castShadow = true;
-      m.receiveShadow = true;
-    }
-    parent.add(m);
-    return m;
-  }
+  const { mesh, std } = G.arena;
 
   function sky(scene, sunDir) {
     const mat = new THREE.ShaderMaterial({
@@ -117,35 +103,6 @@
       mesh(geo, kerb, x, 0.35, z, rim, true);
     }
     scene.add(rim);
-  }
-
-  function barrier(scene) {
-    const a = G.ARENA;
-    const mat = new THREE.MeshBasicMaterial({
-      map: G.tex.barrier,
-      // Golden runes marking the arena's edge, blended normally (not added
-      // as light) so they read as gold even against a bright sky.
-      color: 0xffbf24,
-      transparent: true,
-      opacity: 0.38,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const h = 60;
-    const group = new THREE.Group();
-    for (const [x, z, ry] of [
-      [0, -a, 0],
-      [0, a, Math.PI],
-      [a, 0, -Math.PI / 2],
-      [-a, 0, Math.PI / 2],
-    ]) {
-      const p = new THREE.Mesh(new THREE.PlaneGeometry(a * 2, h), mat);
-      p.position.set(x, h / 2, z);
-      p.rotation.y = ry;
-      group.add(p);
-    }
-    scene.add(group);
-    return mat;
   }
 
   // Gem materials, filled in with a reflection map once the renderer exists.
@@ -383,90 +340,35 @@
     return list;
   }
 
-  function fireflies(scene) {
-    const n = 220;
-    const pos = new Float32Array(n * 3);
-    const seeds = [];
-    for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const r = G.rand(34, 90);
-      seeds.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, y: G.rand(0.5, 16), p: Math.random() * 6 });
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const pts = new THREE.Points(
-      geo,
-      new THREE.PointsMaterial({
-        color: 0xffc966,
-        size: 0.16,
-        transparent: true,
-        opacity: 0.85,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
-    pts.frustumCulled = false;
-    scene.add(pts);
-    return { geo, seeds };
-  }
-
   G.createWorld = function () {
     // The default Classic setting uses the original, lighter world.
     if (!G.highGraphics) return G.createClassicWorld();
-    const scene = new THREE.Scene();
-    // Thick, soft distance haze, as in the painted adventure games of old.
-    scene.fog = new THREE.Fog(0xc9d5e6, 110, 680);
-    const sunDir = new THREE.Vector3(0.45, 0.62, 0.62).normalize();
-    sky(scene, sunDir);
-    lights(scene, sunDir);
-    ground(scene);
-    const barrierMat = barrier(scene);
-    const py = pylons(scene);
-    G.land.forest(scene);
-    G.land.boulders(scene);
-    G.buildCastle(scene, 0, -215);
-    const tower = wizardTower(scene);
-    const isl = islands(scene);
-    const ff = fireflies(scene);
-    const cl = G.buildClouds(scene, sunDir);
-
-    function update(dt, t) {
-      G.tex.barrier.offset.y = (t * 0.04) % 1;
-      barrierMat.opacity = 0.38 + Math.sin(t * 1.3) * 0.06;
-      py.crystals.forEach((c, i) => {
-        c.rotation.y = t * 0.8 + i;
-        c.position.y = 13.6 + Math.sin(t * 1.5 + i) * 0.3;
-      });
-      py.lights.forEach((l, i) => {
-        l.intensity = 1.1 + Math.sin(t * 7 + i * 2) * 0.12 + Math.sin(t * 13 + i) * 0.06;
-      });
-      tower.stones.rotation.y = t * 0.4;
-      tower.orb.scale.setScalar(1 + Math.sin(t * 2) * 0.08);
-      for (const it of isl) {
-        it.g.position.y = it.baseY + Math.sin(t * 0.4 + it.phase) * 1.6;
-        it.g.rotation.y = t * 0.02 + it.phase;
-      }
-      const arr = ff.geo.attributes.position.array;
-      ff.seeds.forEach((s, i) => {
-        arr[i * 3] = s.x + Math.sin(t * 0.3 + s.p) * 2;
-        arr[i * 3 + 1] = s.y + Math.sin(t * 0.8 + s.p * 2) * 0.8;
-        arr[i * 3 + 2] = s.z + Math.cos(t * 0.25 + s.p) * 2;
-      });
-      ff.geo.attributes.position.needsUpdate = true;
-      cl.rotation.y = t * 0.004;
-    }
-
-    // Give the glass gems their reflections (needs the renderer).
-    function useRenderer(renderer) {
-      const env = reflectionMap(renderer);
-      // Knights get a neutral reflection of their own, so steel stays grey.
-      G.armourEnv = G.makeArmourEnv(renderer);
-      for (const m of glassMats) {
-        m.envMap = env;
-        m.needsUpdate = true;
-      }
-    }
-
-    return { scene, update, useRenderer };
+    return G.arena.build({
+      clouds: G.buildClouds,
+      crystalY: 13.6,
+      // Thick, soft distance haze, as in the painted adventure games of old.
+      fog: [0xc9d5e6, 110, 680],
+      ground,
+      islands,
+      lights,
+      pylons,
+      scenery(scene) {
+        G.land.forest(scene);
+        G.land.boulders(scene);
+        G.buildCastle(scene, 0, -215);
+      },
+      sky,
+      // Give the glass gems their reflections (needs the renderer).
+      useRenderer(renderer) {
+        const env = reflectionMap(renderer);
+        // Knights get a neutral reflection of their own, so steel stays grey.
+        G.armourEnv = G.makeArmourEnv(renderer);
+        for (const m of glassMats) {
+          m.envMap = env;
+          m.needsUpdate = true;
+        }
+      },
+      wizardTower,
+    });
   };
 })();

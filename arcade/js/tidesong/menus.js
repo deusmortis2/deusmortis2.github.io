@@ -1,11 +1,12 @@
 // Screens opened from the world: the main menu, Codex (the 150-creature
 // collection book), Team, Bag and the full Map.
 import { creatureCanvas } from "./creatureArt.js";
-import { creatureById, creatures, statsFor } from "./creatures.js";
-import { elementInfo, items, songById } from "./data.js";
+import { creaturesInZone } from "./creatures.js";
+import { applyItem, itemTargets } from "./itemEffects.js";
+import { elementInfo, items, moves, songById } from "./data.js";
 import { html } from "./panels.js";
 import { bustCanvas } from "./portrait.js";
-import { knownHeart, playerMoves, playerStats, useUpItem } from "./state.js";
+import { befriendGoal, knownHeart, playerMoves, playerStats, useUpItem } from "./state.js";
 import { creatureCard } from "./town.js";
 import { escapeHtml } from "./util.js";
 import { drawOceanMap, mapPoint, mapSize } from "./hud.js";
@@ -80,7 +81,7 @@ function codexDetail(env, species, panel) {
 }
 
 export function openCodex(env, startZone) {
-  return sheet(env, `Codex · ${env.state.caught.length}/150 befriended`, (body) => {
+  return sheet(env, `Codex · ${env.state.caught.length}/${befriendGoal} befriended`, (body) => {
     const { state } = env;
     body.innerHTML = `
       <div class="ts-codex">
@@ -92,22 +93,18 @@ export function openCodex(env, startZone) {
       </div>`;
     const select = body.querySelector("[data-zone]");
     zoneOrder.forEach((id) => {
-      const inZone = creatures.filter((c) => {
-        return c.zone === id;
-      });
+      const inZone = creaturesInZone(id);
       const got = inZone.filter((c) => {
         return state.caught.includes(c.id);
       }).length;
-      select.append(new Option(`${zones[id].name} (${got}/15)`, id));
+      select.append(new Option(`${zones[id].name} (${got}/${inZone.length})`, id));
     });
     select.value = startZone;
     const grid = body.querySelector(".ts-codex-grid");
     const panel = body.querySelector(".ts-codex-panel");
     const fill = () => {
       grid.replaceChildren();
-      creatures.filter((c) => {
-        return c.zone === select.value;
-      }).forEach((species, i) => {
+      creaturesInZone(select.value).forEach((species, i) => {
         const caught = state.caught.includes(species.id);
         const seen = caught || state.seen.includes(species.id);
         const cell = html(`<button type="button" class="ts-codex-cell${caught ? " caught" : ""}">
@@ -134,7 +131,7 @@ export function openTeam(env) {
     const refresh = () => {
       const stats = playerStats(state);
       const moveNames = playerMoves(state).map((m) => {
-        return m === "tailSlap" ? "Tail Slap" : m === "bubble" ? "Bubble Burst" : "Trident Strike";
+        return moves[m].name;
       });
       body.innerHTML = `
         <div class="ts-you">
@@ -176,23 +173,12 @@ function useOutside(env, id, refresh) {
     return refresh();
   }
   // Heal or revive: pick who.
-  const reviving = item.kind === "revive";
-  const targets = [];
-  if (!reviving) targets.push({ label: state.avatar.name, who: "you" });
-  state.party.forEach((c) => {
-    if (reviving === c.hp <= 0) targets.push({ label: creatureById(c.species).name, who: c });
-  });
+  const targets = itemTargets(state, id);
   const picker = html(`<div class="ts-picker"><p>Use ${escapeHtml(item.name)} on:</p></div>`);
-  targets.forEach((t) => {
-    const b = html(`<button type="button" class="ts-btn small">${escapeHtml(t.label)}</button>`);
+  targets.forEach((target) => {
+    const b = html(`<button type="button" class="ts-btn small">${escapeHtml(target.name)}</button>`);
     b.addEventListener("click", async () => {
-      useUpItem(state, id);
-      if (t.who === "you") {
-        state.player.hp = Math.min(playerStats(state).hp, state.player.hp + item.value);
-      } else {
-        const max = statsFor(creatureById(t.who.species), t.who.level).hp;
-        t.who.hp = reviving ? Math.ceil(max * item.value) : Math.min(max, t.who.hp + item.value);
-      }
+      applyItem(state, id, target);
       env.sound("heal");
       refresh();
     });
@@ -274,7 +260,7 @@ export function openMap(env) {
     ctx.stroke();
     body.append(canvas);
     const locked = Object.values(zones).filter((z) => {
-      return z.requires && !state.keys.includes(z.requires);
+      return env.isLocked(z.id);
     }).map((z) => {
       const from = keySource(z.requires);
       return `${z.name}: needs ${items[z.requires].name}${from ? ` (from the ${from.name} legendary)` : ""}`;

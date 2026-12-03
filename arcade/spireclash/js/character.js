@@ -241,7 +241,7 @@
     // us when its surface is within our height, as before.
     liftOnto(p) {
       if (!this.alive) return;
-      const own = p.owner === (this.isAI ? 'ai' : 'player');
+      const own = p.owner === this.owner();
       const b = p.aabb;
       const throughBody = b.min.y < this.pos.y + HEIGHT - 0.05 && b.max.y > this.pos.y + 0.001;
       if (p.type === 'wall') {

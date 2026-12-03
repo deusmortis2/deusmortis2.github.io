@@ -3,11 +3,11 @@
 // battle and then singing their heart song. Math: a question comes up after
 // every battle, and resting at a Healer or waking up after blacking out
 // each need one answered right too. Using items never asks a question.
-import { askQuestion, loadQuestions } from "../questions.js";
-import { assignedSource } from "../question-sets.js";
+import { gameQuestions } from "../game-shell.js";
 import { play } from "../sound.js";
 import { bindFullscreen } from "../fullscreen.js";
 import { initPage } from "../ui.js";
+import { recordTidesong, tidesongBetter } from "../leaderboard.js";
 import { runBattle } from "./battle.js";
 import { drawBattle } from "./battleView.js";
 import { runCreator } from "./creator.js";
@@ -24,7 +24,7 @@ import { createPanels, html } from "./panels.js";
 import { clearPortraitCache } from "./portrait.js";
 import { createRhythm, rhythmScore, updateRhythm } from "./rhythm.js";
 import { clearSpriteCache, drawModel, drawSwimmer, loadModelArt, spriteFrame, spriteFrames, spriteHeight, spriteWidth } from "./sprite.js";
-import { deleteSave, healAll, listSaves, newState, saveGame } from "./state.js";
+import { befriendGoal, deleteSave, healAll, listSaves, newState, saveGame } from "./state.js";
 import { enterBuilding, visitLair } from "./town.js";
 import { escapeHtml } from "./util.js";
 import { preloadBattle, preloadScene, whenLoaded } from "./art.js";
@@ -35,7 +35,7 @@ import { drawTurned, steerTurn } from "./turn.js";
 import { keySource, zones } from "./zones.js";
 
 // The bank the teacher has assigned this game (Teacher page).
-const questionSource = await assignedSource("tidesong");
+const questions = gameQuestions("tidesong");
 const swimSpeed = 190;
 // The swimming sprite is drawn larger so you match the painted merfolk.
 const playerScale = 1.8;
@@ -94,7 +94,7 @@ function sound(name) {
   play(sounds[name] ?? name);
 }
 
-const questionsReady = loadQuestions(questionSource).then(() => {
+const questionsReady = questions.loaded.then(() => {
   return true;
 }).catch(() => {
   document.getElementById("load-error").textContent = "Couldn't load the math questions, so they'll be skipped for now.";
@@ -103,7 +103,7 @@ const questionsReady = loadQuestions(questionSource).then(() => {
 
 async function ask(label) {
   if (!(await questionsReady)) return true;
-  await askQuestion({ inputDelay: 300, label, source: questionSource });
+  await questions.ask({ inputDelay: 300, label });
   return true;
 }
 
@@ -118,6 +118,18 @@ function save() {
   }
   saveGame(game.state, username, game.slot);
   pushSlot(username, game.slot);
+  // Only a better adventure than the one on the leaderboard is sent.
+  recordTidesong(game.state.caught.length, game.state.completedIn);
+}
+
+// The best adventure in this login's save slots, for the leaderboard.
+function recordBestSave() {
+  let best = null;
+  listSaves(username).filter(Boolean).forEach((saved) => {
+    const run = { caught: saved.caught.length, seconds: saved.completedIn };
+    if (tidesongBetter(run, best)) best = run;
+  });
+  if (best) recordTidesong(best.caught, best.seconds);
 }
 
 function isLocked(zone) {
@@ -367,9 +379,9 @@ async function step() {
   if (state.calmSteps > 0) state.calmSteps -= 1;
   if (!world.isWild(state.zone, p.x, p.y) || game.sinceEncounter < 6) return;
   if (Math.random() < (state.calmSteps > 0 ? calmChance : encounterChance)) {
-    const { level, species } = rollEncounter(state.zone, { caught: state.caught, streak: state.discovery ?? 0 });
+    const { level, species } = rollEncounter(state.zone, { caught: state.caught, streak: state.discovery });
     // Meeting one you haven't befriended resets the boost; otherwise it grows.
-    state.discovery = state.caught.includes(species.id) ? (state.discovery ?? 0) + 1 : 0;
+    state.discovery = state.caught.includes(species.id) ? state.discovery + 1 : 0;
     await startBattle(species, level);
   }
 }
@@ -533,6 +545,11 @@ function loop(now) {
   last = now;
   game.dt = dt;
   view.time += dt;
+  // Play time for the leaderboard: swimming and battling, tab in view.
+  // Menus, shops and questions opened while exploring don't count.
+  const swimming = game.mode === "explore" && !game.busy && !panels.isOpen();
+  const playing = swimming || game.mode === "battle";
+  if (game.state && playing && !document.hidden) game.state.playSeconds += dt;
   if (game.mode === "explore" && game.state) {
     if (!game.busy && !panels.isOpen() && game.lookOffer) offerLook();
     if (!game.busy && !panels.isOpen()) updateExplore(dt);
@@ -596,7 +613,7 @@ function slotRow(saved, slot) {
     </li>`;
   }
   return `<li class="ts-slot">
-    <span class="ts-slot-info"><b>Slot ${slot + 1}: ${escapeHtml(saved.avatar.name)}</b>Level ${saved.player.level}, ${saved.caught.length}/150 befriended</span>
+    <span class="ts-slot-info"><b>Slot ${slot + 1}: ${escapeHtml(saved.avatar.name)}</b>Level ${saved.player.level}, ${saved.caught.length}/${befriendGoal} befriended</span>
     <button type="button" class="ts-btn go" data-continue="${slot}">Continue</button>
     <button type="button" class="ts-btn ghost small" data-delete="${slot}">Delete</button>
   </li>`;
@@ -663,6 +680,7 @@ bindFullscreen(document.getElementById("fullscreen"), frame);
 if (session) {
   // A signed-in student's saves from other computers come down first.
   await pullSaves(username);
+  recordBestSave();
   // The merfolk and creature pictures, the ocean map and the first region
   // load before the title screen.
   const firstZone = listSaves(username).find(Boolean)?.zone ?? "prismreef";

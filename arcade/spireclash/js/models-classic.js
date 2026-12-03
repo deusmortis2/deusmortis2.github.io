@@ -430,6 +430,10 @@
     armR.position.set(0.38, 1.42, 0);
     const armL = new THREE.Group();
     armL.position.set(-0.38, 1.42, 0);
+    // Yaw last, as in models.js and the head above, so the body's twist
+    // doesn't skew the arms' aim.
+    armR.rotation.order = 'YXZ';
+    armL.rotation.order = 'YXZ';
     root.add(armR, armL);
     buildArm(M, pal, armL);
     buildArm(M, pal, armR);

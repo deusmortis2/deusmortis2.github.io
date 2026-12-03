@@ -144,16 +144,75 @@
     return [[s.i, s.j]];
   }
 
-  function touches(a, b) {
+  // A thin box along the edge of cell (i, j) facing grid direction dir, at
+  // height y: where a stair's foot or head meets whatever holds it.
+  function edgeStrip(i, j, dir, y) {
+    const half = T / 2;
+    const ys = { min: y - half, max: y + half };
+    const x0 = i * C;
+    const z0 = j * C;
+    if (dir === 0 || dir === 2) {
+      const x = dir === 0 ? x0 + C : x0;
+      return {
+        min: { x: x - half, y: ys.min, z: z0 },
+        max: { x: x + half, y: ys.max, z: z0 + C },
+      };
+    }
+    const z = dir === 1 ? z0 + C : z0;
+    return {
+      min: { x: x0, y: ys.min, z: z - half },
+      max: { x: x0 + C, y: ys.max, z: z + half },
+    };
+  }
+
+  // The parts of a piece that can bear on another. A stair is held only at
+  // its foot and its head, so walls beside it do not hold it up; a spire
+  // rests on its base.
+  function jointsOf(s) {
+    const y0 = s.k * H;
+    if (s.type === 'ramp') {
+      const dir = s.dir || 0;
+      return [edgeStrip(s.i, s.j, (dir + 2) % 4, y0), edgeStrip(s.i, s.j, dir, y0 + H)];
+    }
+    if (s.type === 'roof') {
+      return [
+        {
+          min: { x: s.i * C, y: y0 - T / 2, z: s.j * C },
+          max: { x: (s.i + 1) * C, y: y0 + T / 2, z: (s.j + 1) * C },
+        },
+      ];
+    }
+    return [aabbOf(s)];
+  }
+
+  // Size of the contact patch between two boxes (the two largest overlaps
+  // multiplied), or -1 when they do not touch at all. A face or a long seam
+  // scores well; a mere corner or a knife edge scores near zero.
+  function contact(a, b) {
     const e = 0.06;
-    return (
-      a.min.x <= b.max.x + e &&
-      a.max.x >= b.min.x - e &&
-      a.min.y <= b.max.y + e &&
-      a.max.y >= b.min.y - e &&
-      a.min.z <= b.max.z + e &&
-      a.max.z >= b.min.z - e
-    );
+    const ov = [
+      Math.min(a.max.x, b.max.x) - Math.max(a.min.x, b.min.x),
+      Math.min(a.max.y, b.max.y) - Math.max(a.min.y, b.min.y),
+      Math.min(a.max.z, b.max.z) - Math.max(a.min.z, b.min.z),
+    ];
+    if (ov.some((v) => v < -e)) return -1;
+    const pos = ov.map((v) => Math.max(0, v)).sort((m, n) => n - m);
+    return pos[0] * pos[1];
+  }
+
+  // Whether two pieces are actually joined, so one can hold the other up.
+  // Stairs meeting stairs join on any touch, so ninety-degree turns hold.
+  const MIN_CONTACT = 0.2;
+  function joined(aType, aJoints, bType, bJoints) {
+    const stairs = aType === 'ramp' && bType === 'ramp';
+    for (const ja of aJoints) {
+      for (const jb of bJoints) {
+        const c = contact(ja, jb);
+        if (c < 0) continue;
+        if (stairs || c >= MIN_CONTACT) return true;
+      }
+    }
+    return false;
   }
 
   function grounded(box) {
@@ -182,8 +241,9 @@
     if (pieces.has(keyOf(spec))) return false;
     const box = aabbOf(spec);
     if (grounded(box)) return true;
+    const js = jointsOf(spec);
     for (const p of candidatesAround(colsOf(spec), scratch)) {
-      if (touches(box, p.aabb)) return true;
+      if (joined(spec.type, js, p.type, p.joints)) return true;
     }
     return false;
   }
@@ -192,9 +252,9 @@
   // the ground alone does not count).
   function joins(spec) {
     if (!spec || !inBounds(spec)) return false;
-    const box = aabbOf(spec);
+    const js = jointsOf(spec);
     for (const p of candidatesAround(colsOf(spec), scratch)) {
-      if (p.alive && touches(box, p.aabb)) return true;
+      if (p.alive && joined(spec.type, js, p.type, p.joints)) return true;
     }
     return false;
   }
@@ -278,6 +338,7 @@
       hitMesh: obj.hit,
       mat,
       aabb: aabbOf(spec),
+      joints: jointsOf(spec),
       solid: type === 'wall' || type === 'floor',
       fixed: owner === 'arena',
       phaseT: 0,
@@ -363,7 +424,7 @@
       const p = stack.pop();
       candidatesAround(p.cols, near);
       for (const q of near) {
-        if (!reached.has(q) && touches(p.aabb, q.aabb)) {
+        if (!reached.has(q) && joined(p.type, p.joints, q.type, q.joints)) {
           reached.add(q);
           stack.push(q);
         }

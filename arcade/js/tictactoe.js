@@ -1,11 +1,11 @@
 import { config } from "./config.js";
-import { askQuestion, loadQuestions } from "./questions.js";
-import { assignedSource } from "./question-sets.js";
+import { recordTicTacToeWin } from "./leaderboard.js";
+import { gameQuestions } from "./game-shell.js";
 import { play } from "./sound.js";
 import { initPage } from "./ui.js";
 
 // The bank the teacher has assigned this game (Teacher page).
-const questionSource = await assignedSource("tictactoe");
+const questions = gameQuestions("tictactoe");
 const human = "X";
 const cpu = "O";
 const lines = [
@@ -114,10 +114,7 @@ async function endRound(result, message, sound) {
   play(sound);
   render();
   await wait(1400);
-  await askQuestion({
-    label: "Solve it to play again",
-    source: questionSource,
-  });
+  await questions.ask({ label: "Solve it to play again" });
   againButton.hidden = false;
   againButton.focus();
 }
@@ -127,8 +124,12 @@ function checkEnd() {
   const win = winnerOf(board);
   if (win) {
     winLine = win.line;
-    if (win.mark === human) endRound("you", "You win!", "win");
-    else endRound("cpu", "CPU wins! Try again", "lose");
+    if (win.mark === human) {
+      recordTicTacToeWin();
+      endRound("you", "You win!", "win");
+    } else {
+      endRound("cpu", "CPU wins! Try again", "lose");
+    }
     return true;
   }
   if (emptyCells(board).length === 0) {
@@ -184,7 +185,7 @@ async function start() {
   buildBoard();
   againButton.addEventListener("click", newRound);
   try {
-    await loadQuestions(questionSource);
+    await questions.loaded;
     newRound();
   } catch (error) {
     board = Array(9).fill(null);

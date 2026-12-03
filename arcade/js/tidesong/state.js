@@ -2,7 +2,7 @@
 // this browser's localStorage: each arcade login has a few save slots, so
 // you can keep several characters and switch between them.
 import { sanitiseAvatar } from "./avatar.js";
-import { creatureById, makeCreature, statsFor } from "./creatures.js";
+import { creatureById, creatureUid, makeCreature, statsFor } from "./creatures.js";
 import { items, startingSongs } from "./data.js";
 import { oldTownIds, zones } from "./zones.js";
 
@@ -13,6 +13,9 @@ export const partyLimit = 4;
 export const startLevel = 5;
 
 export const saveSlots = 3;
+// Befriending this many finishes the Codex. The play time it took goes on
+// the arcade leaderboard.
+export const befriendGoal = 150;
 
 // Slot 0 keeps the key from before there were slots, so older saves turn
 // up in the first slot without being moved.
@@ -27,6 +30,9 @@ export function newState(avatar, start) {
     calmSteps: 0,
     caught: [],
     charm: 1,
+    // Play time in seconds when the Codex was finished, 0 if that wasn't
+    // timed, or null until then.
+    completedIn: null,
     // Wild battles since you last met a creature you hadn't befriended.
     discovery: 0,
     items: { echoShell: 2, salve: 20 },
@@ -35,6 +41,8 @@ export function newState(avatar, start) {
     lowGraphics: false,
     party: [],
     pearls: 150,
+    // Seconds spent swimming and battling in this adventure.
+    playSeconds: 0,
     player: {
       boosts: { atk: 0, def: 0, hp: 0, spd: 0 },
       bought: {},
@@ -49,6 +57,9 @@ export function newState(avatar, start) {
     songs: [...startingSongs],
     steps: 0,
     storage: [],
+    // False for adventures begun before play time was kept: their time
+    // to finish the Codex can't be known.
+    timed: true,
     version: saveVersion,
     visited: [],
     zone: start.zone ?? "prismreef",
@@ -100,11 +111,18 @@ export function hasCaught(state, id) {
   return state.caught.includes(id);
 }
 
+// Notes the play time the first time the Codex is complete.
+function stampGoal(state) {
+  if (state.completedIn !== null || state.caught.length < befriendGoal) return;
+  state.completedIn = state.timed ? Math.max(1, Math.round(state.playSeconds)) : 0;
+}
+
 // Puts a captured creature in the party, or in storage once it's full.
 export function addCaptured(state, species, level, hp) {
   const creature = makeCreature(species, level);
   creature.hp = hp;
   if (!state.caught.includes(species.id)) state.caught.push(species.id);
+  stampGoal(state);
   markSeen(state, species.id);
   if (state.party.length < partyLimit) {
     state.party.push(creature);
@@ -136,17 +154,52 @@ export function knownHeart(state, species) {
   }) ?? null;
 }
 
-// What each slot last held, so savedAt only moves when something changed.
-const lastSaved = {};
+// The adventure itself, without when it was saved or how long it has been
+// played. Play time ticks every frame, so leaving it out is what lets an
+// unchanged save be recognised (and not sent to the cloud again).
+export function saveContent(text) {
+  try {
+    const { playSeconds, savedAt, ...rest } = JSON.parse(text);
+    return JSON.stringify(rest);
+  } catch {
+    return text;
+  }
+}
+
+// One slot as it is stored in this browser: { data, savedAt }, where data
+// is the save's text, or "" for a deleted slot. A deleted slot keeps when
+// it was deleted, so another computer's older copy can't bring it back.
+// cloud.js syncs these copies; nothing else needs the stored format.
+export function readSlot(username, slot) {
+  try {
+    const text = localStorage.getItem(saveKey(username, slot));
+    const raw = JSON.parse(text);
+    if (!raw) return null;
+    if (raw.deletedAt) return { data: "", savedAt: raw.deletedAt };
+    return { data: text, savedAt: Number(raw.savedAt) || 0 };
+  } catch {
+    return null;
+  }
+}
+
+export function writeSlot(username, slot, { data, savedAt }) {
+  try {
+    const text = data || JSON.stringify({ deletedAt: savedAt });
+    localStorage.setItem(saveKey(username, slot), text);
+  } catch {
+    // Storage blocked: the game will start this slot empty.
+  }
+}
 
 export function saveGame(state, username, slot = 0) {
   const key = saveKey(username, slot);
-  const { savedAt, ...rest } = state;
-  const body = JSON.stringify(rest);
   // When this adventure last changed. The copy saved last wins when saves
-  // are synced between computers (see cloud.js).
-  if (!savedAt || body !== lastSaved[key]) state.savedAt = Date.now();
-  lastSaved[key] = body;
+  // are synced between computers (see cloud.js), so play time alone
+  // doesn't move it.
+  const before = readSlot(username, slot);
+  const changed = !before?.data
+    || saveContent(before.data) !== saveContent(JSON.stringify(state));
+  if (!state.savedAt || changed) state.savedAt = Date.now();
   try {
     localStorage.setItem(key, JSON.stringify(state));
     return true;
@@ -155,8 +208,24 @@ export function saveGame(state, username, slot = 0) {
   }
 }
 
+// Each step upgrades a save from its version to the next one. Add a step
+// (and bump saveVersion) whenever the save's shape changes.
+const migrations = {
+  // Saves from before the repaint keep everything except where you are:
+  // you wake up in the town of the same difficulty as the one you last
+  // rested in.
+  1: (raw) => {
+    raw.lastTown = oldTownIds[raw.lastTown] ?? "coralhaven";
+    raw.visited = [];
+    raw.zone = null;
+  },
+};
+
 function validCreature(c) {
-  return c && Number.isInteger(c.species) && creatureById(c.species) && Number.isFinite(c.level);
+  return c
+    && Number.isInteger(c.species)
+    && creatureById(c.species)
+    && Number.isFinite(c.level);
 }
 
 export function loadGame(username, slot = 0) {
@@ -167,13 +236,9 @@ export function loadGame(username, slot = 0) {
     return null;
   }
   if (!raw || !raw.player) return null;
-  // Saves from before the repaint keep everything except where you are: you
-  // wake up in the town of the same difficulty as the one you last rested in.
-  if (raw.version === 1) {
-    raw.lastTown = oldTownIds[raw.lastTown] ?? "coralhaven";
-    raw.visited = [];
-    raw.zone = null;
-    raw.version = saveVersion;
+  while (migrations[raw.version]) {
+    migrations[raw.version](raw);
+    raw.version += 1;
   }
   if (raw.version !== saveVersion) return null;
   const fresh = newState(sanitiseAvatar(raw.avatar), { x: 0, y: 0 });
@@ -184,8 +249,18 @@ export function loadGame(username, slot = 0) {
   delete state.player.voice;
   delete state.player.boosts.voice;
   delete state.player.bought.voiceConch;
+  // Saves from before play time was kept aren't timed.
+  state.timed = raw.timed === true;
+  state.playSeconds = Number(raw.playSeconds) || 0;
+  state.completedIn = Number.isFinite(raw.completedIn) ? raw.completedIn : null;
+  stampGoal(state);
   state.party = (raw.party ?? []).filter(validCreature).slice(0, partyLimit);
   state.storage = (raw.storage ?? []).filter(validCreature);
+  // Battles and items find a creature by its uid. One without (from a hand
+  // edit or an old bug) gets one instead of being lost.
+  [...state.party, ...state.storage].forEach((c) => {
+    c.uid ||= creatureUid(creatureById(c.species));
+  });
   // An unknown region means the game puts you back in your last town.
   if (!zones[state.zone]) state.zone = null;
   // A region that has shrunk since the save can leave you past its edge.
@@ -220,9 +295,5 @@ export function listSaves(username) {
 // The slot keeps when it was deleted, so a synced copy from another
 // computer can't bring the adventure back.
 export function deleteSave(username, slot = 0) {
-  try {
-    localStorage.setItem(saveKey(username, slot), JSON.stringify({ deletedAt: Date.now() }));
-  } catch {
-    // Storage blocked: nothing to delete.
-  }
+  writeSlot(username, slot, { data: "", savedAt: Date.now() });
 }

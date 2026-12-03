@@ -2,11 +2,9 @@
 // wyrm boss. Kills level the dragon up for faster fireball recharge, and
 // every few levels the player picks a power-up. Halfway through a stage,
 // questions pop up until one is right, for a shield, points and full fire.
-import { askQuestion, loadQuestions } from "../questions.js";
-import { assignedSource } from "../question-sets.js";
+import { gameQuestions, runGame } from "../game-shell.js";
+import { recordRun } from "../leaderboard.js";
 import { play } from "../sound.js";
-import { bindFullscreen } from "../fullscreen.js";
-import { initPage } from "../ui.js";
 import { createBoss, updateBoss } from "./boss.js";
 import { burnFoes, dragonHit } from "./combat.js";
 import { dragonBounds, dragonSpeed, dragonStart, height, width } from "./entities.js";
@@ -30,9 +28,10 @@ import { buildScenery, createScenery, updateScenery } from "./scenery.js";
 import { updateShot } from "./shots.js";
 import { buildSpawns, stageSeconds, stages } from "./stages.js";
 import { buildSprites, loadDragon, loadMonsters } from "./sprites.js";
+import { free } from "../edition.js";
 
 // The bank the teacher has assigned this game (Teacher page).
-const questionSource = await assignedSource("draconis");
+const questions = gameQuestions("draconis");
 const questionEvery = 30;
 const shieldSeconds = 2.5;
 const bonusPoints = 10;
@@ -150,19 +149,18 @@ function onAction(input) {
 
 // Game over isn't a restart: answering continueQuestions right refills the
 // lives and carries on from the same stage (or its boss), keeping the
-// score, level and power-ups.
+// level and power-ups. The score goes back to 0: the leaderboard counts
+// one set of 3 lives at a time.
 async function continueGame() {
   setPhase("question");
   keys.clear();
-  for (let i = 1; i <= continueQuestions; i += 1) {
-    // One at a time: each must be right before the next appears.
-    await askQuestion({
-      inputDelay: 300,
-      label: `Continue! Question ${i} of ${continueQuestions}`,
-      source: questionSource,
-    });
-  }
+  await questions.askEach(
+    continueQuestions,
+    (i) => `Continue! Question ${i} of ${continueQuestions}`,
+    { inputDelay: 300 },
+  );
   game.deaths = 0;
+  game.score = 0;
   game.choice = null;
   play("correct");
   setPhase("revived");
@@ -206,21 +204,13 @@ function gainXp(amount) {
 async function runQuestion() {
   setPhase("question");
   keys.clear();
-  const correct = await askQuestion({
-    inputDelay: 300,
-    label: "Answer to power up!",
-    source: questionSource,
-  });
+  await questions.ask({ inputDelay: 300, label: "Answer to power up!" });
   const { round } = game;
   game.nextQuestion += questionEvery;
   round.invincibleFor = shieldSeconds;
-  if (correct) {
-    game.score += bonusPoints;
-    round.ammo = maxAmmo(game.progress);
-    showToast(`BOOST! +${bonusPoints} & FULL FIRE`, "#39ff14");
-  } else {
-    showToast("SHIELD UP! NO BONUS", "#00e5ff");
-  }
+  game.score += bonusPoints;
+  round.ammo = maxAmmo(game.progress);
+  showToast(`${free ? "BOOST!" : "CORRECT!"} +${bonusPoints} & FULL FIRE`, "#39ff14");
   setPhase("playing");
 }
 
@@ -328,6 +318,7 @@ function takeHit() {
 function clearStage() {
   game.stageBonus = stageBonus * (game.stage + 1);
   game.score += game.stageBonus;
+  recordRun("draconis", game.score);
   if (game.stage < stages.length - 1) {
     setPhase("clear");
     return;
@@ -370,6 +361,7 @@ function updateDying() {
     setPhase("ready");
     return;
   }
+  recordRun("draconis", game.score);
   setPhase("over");
   play("lose");
 }
@@ -391,47 +383,29 @@ function update(dt) {
   }
 }
 
-let last = performance.now();
-function frame(now) {
-  // Cap the step so a background tab doesn't teleport everything.
-  update(Math.min((now - last) / 1000, 0.05));
-  last = now;
-  draw(ctx, sprites, game);
-  requestAnimationFrame(frame);
-}
-
-async function start() {
-  if (!initPage()) return;
-  canvas.width = width;
-  canvas.height = height;
-  ctx.imageSmoothingEnabled = false;
-  bindFullscreen(
-    document.getElementById("fullscreen"),
-    document.getElementById("game-frame"),
-  );
-  game.sceneryArt = buildScenery();
-  game.scenery = createScenery("day");
-  newRound();
-  try {
-    await Promise.all([
-      loadQuestions(questionSource),
-      loadDragon(sprites),
-      loadMonsters(sprites),
-      document.fonts.load('10px "Press Start 2P"'),
-    ]);
-  } catch (error) {
-    document.getElementById("load-error").textContent = `Error: ${error.message}`;
-    return;
-  }
-  keys = bindInput(canvas, {
-    onAction,
-    onDrag: (dx, dy) => {
-      if (game.phase === "playing") moveDragon(dx, dy);
-    },
-    onPick: pickPower,
-    pickAt: (point) => (game.choice ? choiceAt(game.choice, point) : -1),
-  });
-  requestAnimationFrame(frame);
-}
-
-start();
+runGame({
+  canvas,
+  draw: () => draw(ctx, sprites, game),
+  fonts: ['10px "Press Start 2P"'],
+  height,
+  load: () => [questions.loaded, loadDragon(sprites), loadMonsters(sprites)],
+  pixelated: true,
+  ready: () => {
+    keys = bindInput(canvas, {
+      onAction,
+      onDrag: (dx, dy) => {
+        if (game.phase === "playing") moveDragon(dx, dy);
+      },
+      onPick: pickPower,
+      pickAt: (point) => (game.choice ? choiceAt(game.choice, point) : -1),
+    });
+  },
+  run: { id: "draconis", score: () => game.score },
+  setup: () => {
+    game.sceneryArt = buildScenery();
+    game.scenery = createScenery("day");
+    newRound();
+  },
+  update,
+  width,
+});

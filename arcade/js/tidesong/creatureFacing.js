@@ -10,7 +10,7 @@ export const creatureFacing = {
   fluvius: "RRFRLFRRRRRLLLR",
   frostveil: "FFLLRFRFLFFFLRL",
   gloomveil: "RLRRRFRLRFLLLFF",
-  pelagia: "LLFFLLLRRLFRLLL",
+  pelagia: "LLFRLLLRRLFRLLL",
   prismreef: "RRFRLFLLLRLFFFL",
   verdant: "RFLLFFRRLLLFRRR",
 };

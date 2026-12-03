@@ -33,7 +33,7 @@
     <a class="game-card" href="astro.html">
       <img class="card-shot" src="img/previews/astro.jpg" width="480" height="360" alt="">
       <h2>ASTRO STOMP</h2>
-      <p>Smash aliens and bosses from Mercury to Neptune. Keep an eye on your oxygen.</p>
+      <p>Smash aliens and bosses from Mercury to Neptune. Grab O2 tanks and clear planets fast for a bonus.</p>
     </a>
     <a class="game-card" href="spireclash/index.html">
       <img class="card-shot" src="img/previews/spireclash.jpg" width="480" height="360" alt="">
@@ -53,10 +53,26 @@
       <h2>JÖRMUNGANDR</h2>
       <p>Grow the world serpent and catch Thor to cross each of the nine realms.</p>
     </a>
+    <a class="game-card" href="analog.html">
+      <div class="card-shot-wrap">
+        <img class="card-shot" src="img/previews/analog.jpg" width="480" height="360" alt="">
+        <span class="card-sticker">NEW!</span>
+      </div>
+      <h2>ANALOG APPÉTIT</h2>
+      <p>Early testing! Run a hand-made tea shop and beat the robot café across the street.</p>
+    </a>
   </div>
 </main>
 <script type="module">
   import { initPage } from "./js/ui.js";
+  import { games } from "./js/games.js";
+  // Held-back games stay on the picker only on a local test server.
+  const local = ["localhost", "127.0.0.1"].includes(location.hostname);
+  games
+    .filter((game) => !game.released && !local)
+    .forEach((game) => {
+      document.querySelector(`.game-card[href="${game.page}"]`)?.remove();
+    });
   initPage();
 </script>
 </body>

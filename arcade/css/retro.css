@@ -880,8 +880,20 @@ dialog.question.has-figure {
 
 /* Segment names, e.g. segment AB, drawn with a bar over the letters. */
 .segment {
-  text-decoration: overline;
-  text-decoration-thickness: 2px;
+  position: relative;
+}
+
+/* A drawn bar rather than text-decoration: overline, so it can sit a
+   little higher above the letters than the font's own overline. */
+.segment::before {
+  content: "";
+  position: absolute;
+  left: 0.05em;
+  right: 0.05em;
+  top: -0.3em;
+  height: 2px;
+  background: currentColor;
+  pointer-events: none;
 }
 
 .q-row .figure {
@@ -894,6 +906,17 @@ dialog.question.has-figure {
   font-size: 1.5em;
   line-height: 1;
   vertical-align: -0.1em;
+}
+
+/* The drawn ∠ (see angleMark in js/figure.js). The pixel font's letters
+   end 0.125em above the baseline, so the mark is lifted to match. */
+.angle-mark {
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin: 0 0.12em;
+  vertical-align: 0.125em;
+  overflow: visible;
 }
 
 /* Feedback form (arcade page) and Feedback panel (teacher page) */
@@ -1080,4 +1103,115 @@ th[aria-sort="ascending"] .sort-btn::after {
 
 th[aria-sort="descending"] .sort-btn::after {
   content: " \25BC";
+}
+
+/* Leaderboards page */
+
+.lb-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.lb-panel {
+  width: min(100%, 640px);
+}
+
+.lb-panel h2 {
+  margin: 0 0 8px;
+  color: var(--yellow);
+  font-size: 14px;
+}
+
+.lb-filter label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.lb-filter input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--pink);
+}
+
+.lb-filter select {
+  font-family: var(--font);
+  font-size: 10px;
+  padding: 6px;
+}
+
+table.data.lb-table {
+  font-size: 10px;
+}
+
+table.data.lb-table td:first-child {
+  width: 3em;
+  color: var(--yellow);
+}
+
+table.data.lb-table tr.lb-me {
+  background: rgba(255, 46, 136, 0.25);
+}
+
+.lb-panel .table-wrap {
+  width: 100%;
+}
+
+.lb-panel .note {
+  text-align: center;
+}
+
+/* Multiple-choice answers, in place of the typed answer box. */
+.question-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.question-choices[hidden],
+.question [hidden] {
+  display: none;
+}
+
+.question .choice {
+  font-size: 13px;
+  line-height: 1.6;
+  text-transform: none;
+}
+
+.question .choice.right {
+  background: var(--green);
+  filter: none;
+}
+
+.question .choice.wrong {
+  background: var(--red);
+  color: var(--ink);
+  filter: none;
+}
+
+.question-prompt:focus {
+  outline: none;
+}
+
+/* The segment a figure asks about. */
+.fig-lines .fig-bold {
+  stroke: var(--cyan);
+  stroke-width: 5;
+}
+
+.q-choices {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--cyan);
+  font-size: 10px;
+}
+
+/* Text for the free public copy only (see js/edition.js). The free build
+   removes the full-site text and keeps these. */
+[data-only="free"] {
+  display: none;
 }

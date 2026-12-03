@@ -5,7 +5,9 @@
 // fxImpact() milliseconds; battleView.js draws it every frame.
 
 // Where each fighter's body sits on the battle canvas.
-const spots = { ally: { x: 235, y: 240 }, wild: { x: 690, y: 150 } };
+// Where each side's creature is drawn (its centre). battleView.js draws
+// the art here too, so effects always land on the creature.
+export const spots = { ally: { x: 220, y: 235 }, wild: { x: 700, y: 150 } };
 
 // Seconds the landing burst plays for.
 const burstTime = 0.5;

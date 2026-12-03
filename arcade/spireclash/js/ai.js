@@ -23,106 +23,6 @@
   const TIP = new THREE.Vector3();
   const SEEN = new THREE.Vector3();
 
-  G.DIFFICULTIES = {
-    squire: {
-      key: 'squire',
-      name: 'Squire',
-      title: 'Bramble the Squire',
-      palette: 'squire',
-      reaction: 0.55,
-      aimErr: 0.06,
-      track: 3.5,
-      fireTol: 0.12,
-      fireMul: 1.7,
-      buildInterval: 0.6,
-      wallOnHit: 0.3,
-      // Chance per check (every couple of seconds in a fight) to raise its own cover.
-      cover: 0.25,
-      rampRush: false,
-      nineties: false,
-      box: false,
-      sideWalls: false,
-      cone: false,
-      healBelow: 70,
-      strafe: 0.35,
-      shootBuilds: 0.25,
-      shootSupport: 0,
-      jumpChance: 0.1,
-      range: [9, 20],
-      headBias: 0,
-      predictive: false,
-      rushSteps: 2,
-      think: 0.15,
-      switchDelay: 0.5,
-      scatterRange: 7,
-      wand: 0,
-    },
-    knight: {
-      key: 'knight',
-      name: 'Knight',
-      title: 'Ser Varrick',
-      palette: 'knight',
-      reaction: 0.3,
-      aimErr: 0.028,
-      track: 7,
-      fireTol: 0.07,
-      fireMul: 1.2,
-      buildInterval: 0.22,
-      wallOnHit: 0.75,
-      cover: 0.6,
-      rampRush: true,
-      nineties: false,
-      box: true,
-      sideWalls: false,
-      cone: false,
-      healBelow: 100,
-      strafe: 0.7,
-      shootBuilds: 0.7,
-      shootSupport: 0.5,
-      jumpChance: 0.25,
-      range: [7, 16],
-      headBias: 0.15,
-      predictive: false,
-      rushSteps: 3,
-      think: 0.1,
-      switchDelay: 0.3,
-      scatterRange: 8,
-      wand: 0.35,
-    },
-    archmage: {
-      key: 'archmage',
-      name: 'Archmage',
-      title: 'Morvane the Archmage',
-      palette: 'archmage',
-      reaction: 0.14,
-      aimErr: 0.011,
-      track: 16,
-      fireTol: 0.035,
-      fireMul: 1,
-      buildInterval: 0.07,
-      wallOnHit: 1,
-      cover: 0.9,
-      rampRush: true,
-      nineties: true,
-      box: true,
-      sideWalls: true,
-      cone: true,
-      healBelow: 130,
-      strafe: 1,
-      shootBuilds: 1,
-      shootSupport: 1,
-      jumpChance: 0.5,
-      range: [5, 13],
-      headBias: 0.45,
-      predictive: true,
-      rushSteps: 6,
-      think: 0.05,
-      switchDelay: 0.12,
-      scatterRange: 9,
-      wand: 0.85,
-    },
-  };
-
   function inGrid(i, j) {
     return i >= G.GRID_MIN && i <= G.GRID_MAX && j >= G.GRID_MIN && j <= G.GRID_MAX;
   }
@@ -131,7 +31,7 @@
     constructor(ch, target, key) {
       this.ch = ch;
       this.target = target;
-      this.owner = ch.isAI ? 'ai' : 'player';
+      this.owner = ch.owner();
       this.wish = new THREE.Vector3();
       this.queue = [];
       this.history = [];
@@ -169,6 +69,8 @@
       this.focusPiece = null;
       this.focusUntil = 0;
       this.wandReadyAt = 0;
+      // When the rival last boxed in (see setMode).
+      this.boxAt = -Infinity;
       this.los = false;
       this.lastSeen = -99;
       this.acquireAt = 0;
@@ -197,6 +99,12 @@
     /* State helpers -------------------------------------------------------- */
 
     setMode(m) {
+      // Box in waits out the same cooldown as the player's; until then the
+      // rival heals in the open instead.
+      if (m === 'box' && this.mode !== 'box') {
+        if (G.now - this.boxAt < G.RULES.boxCooldown) m = 'heal';
+        else this.boxAt = G.now;
+      }
       if (this.mode === m) return;
       this.lastModeEnd[this.mode] = G.now;
       this.mode = m;
@@ -428,10 +336,13 @@
     }
 
     // Phase one of our own pieces (the stand-in for an edit). Returns success.
+    // Same reach, gap and phase time as the player's wand (G.RULES).
     usePhase(piece) {
       if (!piece || piece.owner !== this.owner || G.now < this.wandReadyAt) return false;
-      if (!G.builds.phase(piece)) return false;
-      this.wandReadyAt = G.now + 1.2;
+      this.ch.eye(E);
+      if (G.builds.centre(piece, D).distanceTo(E) > G.RULES.wandRange) return false;
+      if (!G.builds.phase(piece, G.RULES.wandPhase)) return false;
+      this.wandReadyAt = G.now + G.RULES.wandCooldown;
       return true;
     }
 

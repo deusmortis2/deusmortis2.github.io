@@ -8,6 +8,7 @@ import { elementInfo, itemPrice, items, songById, songPrices } from "./data.js";
 import { html } from "./panels.js";
 import { addItem, healAll, partyLimit, playerStats } from "./state.js";
 import { escapeHtml } from "./util.js";
+import { free } from "../edition.js";
 
 const titles = {
   healer: "Healer",
@@ -50,7 +51,7 @@ function healer(env, town) {
     const stats = playerStats(state);
     body.innerHTML = `
       <p class="ts-lead">"Welcome, traveller. Rest in the warm currents and I'll mend you and your
-      companions."</p>
+      companions.${free ? "" : " Answer my riddle of shapes first."}"</p>
       <p>${escapeHtml(state.avatar.name)}: ${state.player.hp}/${stats.hp} HP</p>
       <button type="button" class="ts-btn go" data-rest>Rest and heal</button>
       <p class="ts-note" role="status"></p>`;
@@ -73,7 +74,7 @@ function shopRow(env, id, refresh) {
   const item = items[id];
   const bought = state.player.bought[id] ?? 0;
   const price = itemPrice(id, bought);
-  const owned = item.kind === "key" || item.kind === "gear" ? state.keys.includes(id) : false;
+  const owned = item.kind === "gear" ? state.keys.includes(id) : false;
   const have = item.kind === "boost" ? `bought ${bought}` : owned ? "owned" : `have ${state.items[id] ?? 0}`;
   const row = html(`
     <div class="ts-row">
@@ -89,7 +90,7 @@ function shopRow(env, id, refresh) {
       state.player.boosts[item.stat] += item.value;
       state.player.bought[id] = bought + 1;
       if (item.stat === "hp") state.player.hp += item.value;
-    } else if (item.kind === "key" || item.kind === "gear") {
+    } else if (item.kind === "gear") {
       state.keys.push(id);
     } else {
       addItem(state, id);

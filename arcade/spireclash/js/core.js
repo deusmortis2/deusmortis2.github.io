@@ -8,6 +8,14 @@
   const G = (window.G = window.G || {});
 
   // Grid. One cell is 4 x 4 units, one storey is 4 units tall.
+  // The rules both duellists play by: the player (game.js) and the rival
+  // (ai.js) get the same box in cooldown and the same phase wand.
+  //   boxCooldown   seconds before box in can be used again
+  //   wandRange     how far the wand reaches, from the eye
+  //   wandCooldown  a short gap between wand uses
+  //   wandPhase     how long the wand keeps a piece phased
+  G.RULES = { boxCooldown: 10, wandCooldown: 0.2, wandPhase: 2, wandRange: 11 };
+
   G.CELL = 4;
   G.LEVEL_H = 4;
   G.GRID_MIN = -8;
@@ -27,13 +35,15 @@
   // painted, sculpted look). Read here, before anything is built, because
   // the textures, world and knights are all chosen from it at start-up.
   // Changing it in the settings reloads the page.
-  G.graphics = 'classic';
+  // The saved settings, read once here for every script (game.js fills
+  // in the defaults).
+  G.savedSettings = {};
   try {
-    const saved = JSON.parse(localStorage.getItem('spireclash-settings') || '{}');
-    if (saved.graphics === 'high') G.graphics = 'high';
+    G.savedSettings = JSON.parse(localStorage.getItem('spireclash-settings') || '{}');
   } catch (e) {
-    // Storage can be unavailable (private windows); classic is fine.
+    // Storage can be unavailable (private windows); defaults are fine.
   }
+  G.graphics = G.savedSettings.graphics === 'high' ? 'high' : 'classic';
   G.highGraphics = G.graphics === 'high';
 
   G.clamp = (v, a, b) => (v < a ? a : v > b ? b : v);

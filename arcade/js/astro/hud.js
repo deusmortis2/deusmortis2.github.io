@@ -8,6 +8,7 @@ import { stages } from "./levels.js";
 import { maxOxygen } from "./oxygen.js";
 import { startLives } from "./player.js";
 import { powerInfo } from "./powerups.js";
+import { free } from "../edition.js";
 
 const font = '"Press Start 2P", monospace';
 const width = 960;
@@ -154,7 +155,7 @@ function drawTitleExtras(ctx, game) {
   const small = { align: "center", colour: "#a8a8c8", size: 12 };
   text(ctx, "ARROWS OR A/D TO MOVE. X FIRES A BLASTER POWER-UP", width / 2, 370, small);
   text(ctx, "8 PLANETS, A BOSS ON EACH. OXYGEN RUNS OUT FAST: GRAB O2", width / 2, 395, small);
-  text(ctx, "A BOOST EVERY 30 SECONDS. CLEAR PLANETS FAST FOR BONUS POINTS", width / 2, 420, small);
+  text(ctx, free ? "A BOOST EVERY 30 SECONDS. CLEAR PLANETS FAST FOR BONUS POINTS" : "MATH EVERY 30 SECONDS. CLEAR PLANETS FAST FOR BONUS POINTS", width / 2, 420, small);
   if (game.saved <= 0) return;
   const b = continueButton;
   ctx.fillStyle = "rgba(0, 229, 255, 0.15)";
@@ -274,7 +275,7 @@ function drawStatus(ctx, game) {
     colour: "#00e5ff",
   });
   const wait = Math.max(0, Math.ceil(game.nextQuestion - game.mathTime));
-  text(ctx, `BOOST IN ${wait}`, width - 16, 40, { ...right, colour: "#ff2e88" });
+  text(ctx, `${free ? "BOOST" : "MATH"} IN ${wait}`, width - 16, 40, { ...right, colour: "#ff2e88" });
   const { boss } = round;
   if (boss && boss.dying === undefined) drawBossBar(ctx, boss);
 }

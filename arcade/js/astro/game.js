@@ -4,16 +4,12 @@
 // fight, only O2 tanks refill it, and an empty meter costs lives. Losing
 // your last life wipes the score, then you pick: carry on from the last
 // checkpoint on that planet (a flag, or the boss's door), or restart the
-// whole trip from Mercury. A math question pops up
-// every 30 seconds: a right answer scores a bonus, and either way you get
-// a short shield. The rocket pays a bonus that shrinks the longer the
-// planet took.
-import { askQuestion, loadQuestions } from "../questions.js";
-import { assignedSource } from "../question-sets.js";
-import { isMuted, play } from "../sound.js";
-import { bindFullscreen } from "../fullscreen.js";
+// whole trip from Mercury. A maths question pops up
+// every 30 seconds, and the right answer scores a bonus and a short
+// shield. The rocket pays a bonus that shrinks the longer the planet took.
+import { gameQuestions, runGame } from "../game-shell.js";
 import { recordRun } from "../leaderboard.js";
-import { initPage } from "../ui.js";
+import { isMuted, play } from "../sound.js";
 import { loadArt, loadZone } from "./art.js";
 import { createEnemy } from "./enemies.js";
 import { playEnding } from "./ending.js";
@@ -32,14 +28,15 @@ import {
 } from "./player.js";
 import { draw, viewHeight, viewWidth } from "./render.js";
 import { updateWorld } from "./world.js";
+import { free } from "../edition.js";
 
 // The bank the teacher has assigned this game (Teacher page).
-const questionSource = await assignedSource("astro");
+const questions = gameQuestions("astro");
 // Launch bonus: the most a planet can pay, what each second costs, and the
 // least it can pay however long it took.
-const launchBonusTop = 2000;
-const launchBonusPerSecond = 8;
-const launchBonusLeast = 100;
+const launchBonusTop = 3000;
+const launchBonusPerSecond = 12;
+const launchBonusLeast = 150;
 const questionEvery = 30;
 const shieldSeconds = 2.5;
 const answerBonus = 100;
@@ -168,15 +165,15 @@ function startMission(index = 0) {
   setPhase("intro");
 }
 
-// Every 30 seconds. A right answer scores a bonus; either way you get the
-// shield, so nobody is hit mid-question. Answers don't refill oxygen.
+// Every 30 seconds. The round only ends on a right answer, which scores a
+// bonus and a shield, so nobody is hit mid-question. Answers don't refill
+// oxygen.
 async function runQuestion() {
   setPhase("question");
   input.clear();
-  const correct = await askQuestion({
+  await questions.ask({
     inputDelay: 300,
     label: `Answer for +${answerBonus} points!`,
-    source: questionSource,
   });
   input.clear();
   const { round } = game;
@@ -184,12 +181,8 @@ async function runQuestion() {
   round.player.hurtFor = shieldSeconds;
   round.player.status.frozen = 0;
   round.shots = [];
-  if (correct) {
-    game.score += answerBonus;
-    showToast(`BOOST! +${answerBonus}`);
-  } else {
-    showToast("SHIELD UP!", "#00e5ff");
-  }
+  game.score += answerBonus;
+  showToast(`${free ? "BOOST!" : "CORRECT!"} +${answerBonus}`);
   setPhase("playing");
 }
 
@@ -378,46 +371,21 @@ function update(dt) {
   }
 }
 
-function startLoop() {
-  let last = performance.now();
-  const frame = (now) => {
-    // Cap the step so a background tab doesn't teleport everything.
-    update(Math.min((now - last) / 1000, 0.05));
-    input.endFrame();
-    last = now;
-    draw(ctx, art, game);
-    requestAnimationFrame(frame);
-  };
-  requestAnimationFrame(frame);
-}
-
-async function start() {
-  if (!initPage()) return;
-  canvas.width = viewWidth;
-  canvas.height = viewHeight;
-  ctx.imageSmoothingEnabled = false;
-  bindFullscreen(
-    document.getElementById("fullscreen"),
-    document.getElementById("game-frame"),
-  );
-  newRound(0);
-  try {
-    const [loaded] = await Promise.all([
-      loadArt(),
-      loadQuestions(questionSource),
-      document.fonts.load('16px "Press Start 2P", monospace'),
-    ]);
+runGame({
+  canvas,
+  draw: () => draw(ctx, art, game),
+  endFrame: () => input.endFrame(),
+  fonts: ['16px "Press Start 2P", monospace'],
+  height: viewHeight,
+  load: () => [loadArt(), questions.loaded],
+  pixelated: true,
+  ready: async ([loaded]) => {
     art = loaded;
     await loadZone(art, stages[0].id);
     loadZone(art, stages[game.saved]?.id ?? stages[0].id);
-    // Leaving mid-trip still counts the score so far.
-    document.addEventListener("visibilitychange", () => {
-      if (document.hidden) recordRun("astro", game.score);
-    });
-    startLoop();
-  } catch (error) {
-    document.getElementById("load-error").textContent = `Error: ${error.message}`;
-  }
-}
-
-start();
+  },
+  run: { id: "astro", score: () => game.score },
+  setup: () => newRound(0),
+  update,
+  width: viewWidth,
+});

@@ -3,6 +3,7 @@
 import { height, width } from "./entities.js";
 import { maxAmmo, powerInfo, rank, wardReady, xpNeeded } from "./powers.js";
 import { stageSeconds, stages } from "./stages.js";
+import { free } from "../edition.js";
 
 const font = '"Press Start 2P", monospace';
 
@@ -120,7 +121,7 @@ export function drawHud(ctx, sprites, game) {
   text(ctx, `SCORE ${game.score}`, 10, 26, { colour: "#ffd400" });
   drawLevel(ctx, game.progress);
   const wait = Math.max(0, Math.ceil(game.nextQuestion - game.mathTime));
-  text(ctx, `BOOST IN ${wait}`, width - 10, 10, { align: "right", colour: "#ff2e88" });
+  text(ctx, `${free ? "BOOST" : "MATH"} IN ${wait}`, width - 10, 10, { align: "right", colour: "#ff2e88" });
   drawBossBar(ctx, boss);
   const lifeY = height - sprites.life.height - 6;
   for (let i = 0; i < 3 - game.deaths; i += 1) {
@@ -141,9 +142,9 @@ function overlayLines(game) {
   const screens = {
     clear: [`STAGE ${game.stage + 1} CLEAR!`, `+${game.stageBonus} BONUS`, ""],
     intro: [`STAGE ${game.stage + 1}`, stage.name, "GET READY..."],
-    over: ["GAME OVER", "CONTINUE FOR 3 NEW LIVES", "ENTER OR TAP TO CONTINUE"],
+    over: ["GAME OVER", `RUN SCORE ${game.score}`, free ? "ENTER OR TAP: CONTINUE, 3 LIVES" : "ENTER OR TAP: ANSWER 2 FOR 3 LIVES"],
     ready: ["OUCH!", `${lives} ${lives === 1 ? "LIFE" : "LIVES"} LEFT`, "GET READY..."],
-    revived: ["CONTINUE!", "3 LIVES. KEEP GOING!", "GET READY..."],
+    revived: ["CONTINUE!", "3 LIVES. NEW RUN AT 0", "GET READY..."],
     title: ["DEUS DRACONIS", "SURVIVE 3 STAGES", "SPACE OR TAP TO START"],
     won: ["YOU WON!", `SCORE ${game.score}`, "ENTER OR TAP: PLAY AGAIN"],
   };

@@ -117,14 +117,20 @@
 
   // Signed-in players' saves follow them to any computer. Until
   // js/analog/cloud.js loads (and replaces this), the slot list waits on it.
-  window.AA.cloud = {
+  // A build without it (the free arcade) leaves this in place.
+  const loaded = import("./js/analog/cloud.js").catch(() => {
+    // Saves stay in this browser only.
+  });
+  const placeholder = {
     push() {},
-    ready: import("./js/analog/cloud.js").then(() => {
-      return window.AA.cloud.ready;
-    }).catch(() => {
-      // Saves stay in this browser only.
-    }),
+    sync() {
+      return loaded.then(() => {
+        const cloud = window.AA.cloud;
+        return cloud === placeholder ? undefined : cloud.sync();
+      });
+    },
   };
+  window.AA.cloud = placeholder;
 </script>
 </body>
 </html>

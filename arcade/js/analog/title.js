@@ -26,11 +26,25 @@
     });
   }
 
-  // Waits (a few seconds at most) for saves from another computer before
-  // listing the slots (js/analog/cloud.js).
+  function pickerTitle(mode) {
+    return mode === "new" ? "Choose a slot for your new game" : "Load a game";
+  }
+
+  // Fetches saves made on other computers (js/analog/cloud.js, a few
+  // seconds at most) every time before listing the slots. A slow check
+  // says so, and closing that panel calls the list off.
   function slotPicker(mode) {
-    const ready = AA.cloud ? AA.cloud.ready : Promise.resolve();
-    ready.then(() => {
+    const sync = AA.cloud && AA.cloud.sync ? AA.cloud.sync() : Promise.resolve();
+    let waiting = null;
+    const slow = setTimeout(() => {
+      waiting = ui().modal(pickerTitle(mode),
+        "<p class=\"aa-note\">Checking for saves from other computers…</p>");
+    }, 300);
+    sync.then(() => {
+      clearTimeout(slow);
+      if (waiting && !waiting.isConnected) {
+        return;
+      }
       listSlots(mode);
     });
   }
@@ -43,8 +57,7 @@
       return `<div class="slot"><button type="button" class="btn block" data-slot="${i}"${off}>` +
         `<b>Slot ${i + 1}</b> ${ui().esc(AA.save.describe(sv))}</button>${del}</div>`;
     }).join("");
-    const title = mode === "new" ? "Choose a slot for your new game" : "Load a game";
-    const body = ui().modal(title, rows);
+    const body = ui().modal(pickerTitle(mode), rows);
     body.addEventListener("click", (ev) => {
       const del = ev.target.closest("[data-del]");
       if (del) {

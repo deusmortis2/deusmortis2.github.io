@@ -19,16 +19,13 @@
 </header>
 <div class="lesson-layout">
 <nav class="sidebar" aria-label="Lessons in this course">
-  <h2>COURSE 3: DEUS DRACONIS</h2>
+  <h2></h2>
   <ol class="steps"></ol>
 </nav>
 <main class="lesson">
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="dd-canvas">
-  <header><p>Course 3 · Lesson 1</p></header>
-  <h1>The Canvas and Its Coordinates</h1>
-
   <p>
     Have a flight first: <a href="../arcade/draconis.html">play Deus
     Draconis</a> on your site's free arcade. Steer the dragon with the
@@ -187,9 +184,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="dd-loop">
-  <header><p>Course 3 · Lesson 2</p></header>
-  <h1>The Game Loop</h1>
-
   <p>
     Every action game is the same two steps, repeated as fast as the screen
     can refresh: <strong>update</strong> the world a little, then
@@ -347,9 +341,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="dd-input">
-  <header><p>Course 3 · Lesson 3</p></header>
-  <h1>Keyboard and Pointer Input</h1>
-
   <p>
     In tic-tac-toe, a click <em>was</em> the move. An action game can't work
     like that. When you hold the right arrow, the dragon should glide
@@ -500,9 +491,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="dd-entities">
-  <header><p>Course 3 · Lesson 4</p></header>
-  <h1>Game Objects as Plain Objects</h1>
-
   <p>
     The dragon, every monster, every arrow, every explosion: each is just a
     plain JavaScript object with an <code>x</code> and a <code>y</code>, plus
@@ -684,9 +672,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="dd-sprites">
-  <header><p>Course 3 · Lesson 5</p></header>
-  <h1>Drawing Sprites</h1>
-
   <p>
     A <strong>sprite</strong> is a small picture that gets drawn again and
     again: the dragon, a goblin, a fireball. Deus Draconis gets its sprites
@@ -888,9 +873,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="dd-collide">
-  <header><p>Course 3 · Lesson 6</p></header>
-  <h1>Collisions: Circles and Boxes</h1>
-
   <p>
     "Did the arrow hit the dragon?" A canvas can't answer that: it only has
     coloured pixels. The game has to work it out from its own numbers. The
@@ -1058,9 +1040,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="dd-stages">
-  <header><p>Course 3 · Lesson 7</p></header>
-  <h1>Stages and Spawn Schedules</h1>
-
   <p>
     What makes the second stage different from the first? Not different
     code. Different <strong>data</strong>. Each stage is one object in a
@@ -1212,9 +1191,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="dd-gate">
-  <header><p>Course 3 · Lesson 8</p></header>
-  <h1>Phases and the Question Gate</h1>
-
   <p>
     The game is always in exactly one <strong>phase</strong>: the title
     screen, a stage intro, playing, a maths question, dying, game over and
@@ -1380,9 +1356,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="dd-monsters">
-  <header><p>Course 3 · Lesson 9</p></header>
-  <h1>Monsters as State Machines</h1>
-
   <p>
     Six monsters, six ways of fighting. The floating eye hovers and fires a
     beam. The skeleton blinks in, aims and vanishes. The gargoyle sits as
@@ -1589,9 +1562,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="dd-shots">
-  <header><p>Course 3 · Lesson 10</p></header>
-  <h1>Monster Shots</h1>
-
   <p>
     Every monster has its own projectile: lobbed axes, fluttering feathers,
     beams, bursting boulders, arrow volleys and homing wisps. They all live
@@ -1739,9 +1709,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="dd-powers">
-  <header><p>Course 3 · Lesson 11</p></header>
-  <h1>Fireballs, Levels and Power-ups</h1>
-
   <h2>A belly of fire</h2>
   <p>
     The dragon can't fire non-stop. It stores 3 fireballs, and they
@@ -1953,9 +1920,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="dd-boss">
-  <header><p>Course 3 · Lesson 12</p></header>
-  <h1>The Wyrm Boss</h1>
-
   <p>
     After 60 seconds, a rival dragon arrives: the stage's wyrm. It's built
     exactly like a monster (an object, a state, a timer) with one
@@ -2138,9 +2102,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="dd-scenery">
-  <header><p>Course 3 · Lesson 13</p></header>
-  <h1>Scenery, the HUD and the Draw Order</h1>
-
   <h2>Painting back to front</h2>
   <script type="text/plain" data-file="js/draconis/render.js">
     export function draw(ctx, sprites, game) {

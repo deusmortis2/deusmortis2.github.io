@@ -1,0 +1,2660 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
+<link rel="stylesheet" href="css/tutorial.css">
+<title>Analog Appétit | Arcade Tutorial</title>
+</head>
+<body data-course="analog">
+<header class="topbar">
+  <a class="brand" href="index.html">ARCADE TUTORIAL</a>
+  <nav>
+    <a href="../arcade/analog.html">Play Analog Appétit</a>
+    <a href="index.html">Course map</a>
+  </nav>
+</header>
+<div class="lesson-layout">
+<nav class="sidebar" aria-label="Lessons in this course">
+  <h2></h2>
+  <ol class="steps"></ol>
+</nav>
+<main class="lesson">
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="analog-page">
+  <p>
+    Analog Appétit is a shop-running game. You open a little tea shop
+    across the street from Circuit Café, a café run entirely by robots,
+    and try to win the neighbourhood back with hand-made drinks. You walk
+    about the shop, take orders, grind leaves, boil water, carry cups to
+    tables, buy stock, invent recipes, hire staff and, level by level,
+    open a donut shop, a sandwich shop and a pizzeria. Have a go first:
+    <a href="../arcade/analog.html">play Analog Appétit</a> on your site's
+    free arcade. Serve a few customers, then come back.
+  </p>
+  <p>
+    It's one of the biggest games in the arcade (over thirty script
+    files), so this course picks the systems most worth learning from: how
+    the page is put together, how the code is split, the rules that never
+    touch the page, the data the shops are built from, one save shared by
+    several shops, walking and path finding, scenes that tidy up after
+    themselves, the kitchen, the staff and the saves. First, the page.
+  </p>
+  <script type="text/plain" data-lang="html" data-file="analog.html">
+    <main class="screen">
+      <h1 class="heading">ANALOG APPÉTIT</h1>
+      <div id="aa">
+        <header id="hud" hidden>
+          <div class="stats"></div>
+          <nav>
+            <button type="button" class="btn small" data-hud="travel">Travel</button>
+            <button type="button" class="btn small" data-hud="book">Notebook</button>
+            <button type="button" class="btn small" data-hud="menu">Menu</button>
+            <button type="button" class="btn small ghost" data-hud="full" aria-label="Fullscreen">⛶</button>
+          </nav>
+        </header>
+        <div id="stage">
+          <div class="bg"></div>
+          <div class="layer"></div>
+          <div class="actors"></div>
+          <div class="dialogue" hidden>
+            <img class="face" alt="" hidden>
+            <div class="who"></div>
+            <p class="text"></p>
+            <div class="choices"></div>
+            <span class="more" aria-hidden="true">▼</span>
+          </div>
+          <div class="modal" hidden></div>
+          <p class="toast" role="status" hidden></p>
+        </div>
+      </div>
+      ...
+    </main>
+  </script>
+
+  <h2>No canvas at all</h2>
+  <p>
+    Every other big game in the arcade draws on a
+    <code>&lt;canvas&gt;</code>. Analog Appétit doesn't have one. Its
+    <code>#stage</code> is an ordinary <code>&lt;div&gt;</code> holding
+    other elements, stacked on top of each other:
+  </p>
+  <ul>
+    <li><code>.bg</code>: the painted room (the café, the grocery, Victoria's office), set as a CSS background image.</li>
+    <li><code>.layer</code>: props such as the menu stand, signs, the order tickets and the "Q" prompt.</li>
+    <li><code>.actors</code>: every person, robot and the player, each one an <code>&lt;img&gt;</code>.</li>
+    <li><code>.dialogue</code>, <code>.modal</code> and <code>.toast</code>: the talking box, pop-up panels (the shop, the travel menu) and short messages.</li>
+  </ul>
+  <p>
+    Why can this game get away without a canvas? Because nothing in it
+    needs drawing sixty times a second. The rooms are still pictures, and
+    people move from spot to spot. The browser is already very good at
+    showing pictures and moving elements about, and HTML gives buttons,
+    text wrapping and screen-reader support for free. A game made mostly
+    of talking, menus and choices is a good fit for plain HTML.
+  </p>
+
+  <h2>A stage that keeps its shape</h2>
+  <script type="text/plain" data-lang="css" data-file="css/analog.css">
+    /* Stage: everything inside scales with its width (cqw units). */
+    #aa #stage {
+      position: relative;
+      width: min(100%, calc((100vh - 90px) * 1.7917));
+      aspect-ratio: 1376 / 768;
+      overflow: hidden;
+      ...
+      container-type: inline-size;
+    }
+    #aa #stage .bg { position: absolute; inset: 0; background-size: 100% 100%; }
+    #aa #stage .layer, #aa #stage .actors { position: absolute; inset: 0; pointer-events: none; }
+    #aa #stage .layer > * { pointer-events: auto; }
+  </script>
+  <ul>
+    <li><strong><code>aspect-ratio: 1376 / 768</code></strong> is the size of the room paintings. Whatever the window size, the stage keeps their shape, so a chair painted at a spot is always at the same spot.</li>
+    <li><strong><code>width: min(100%, ...)</code></strong> makes it as wide as the page allows but never so tall it runs off the bottom of the screen (1.7917 is 1376 divided by 768).</li>
+    <li><strong><code>container-type: inline-size</code></strong> lets everything inside size itself in <code>cqw</code> units, a percentage of the stage's width. Text and shadows shrink and grow with the stage.</li>
+    <li><strong><code>pointer-events: none</code></strong> on the full-size layers lets clicks fall through to the floor (clicking the floor walks you there), while <code>pointer-events: auto</code> on the props inside still lets you click a prop.</li>
+  </ul>
+
+  <h2>People are pictures, placed by their feet</h2>
+  <script type="text/plain" data-file="js/analog/ui.js">
+    // Sprites are anchored at their feet: (x, y) is in percent of the stage.
+    function actor(src, opts) {
+      const el = document.createElement("img");
+      el.className = "actor " + (opts.cls || "");
+      el.src = "img/analog/" + src;
+      el.alt = opts.alt || "";
+      ...
+      el.style.left = opts.x + "%";
+      el.style.top = opts.y + "%";
+      el.style.height = (opts.h || 17) + "%";
+      el.style.zIndex = Math.round(opts.y);
+      ...
+      stage().querySelector(".actors").appendChild(el);
+      return el;
+    }
+  </script>
+  <script type="text/plain" data-lang="css" data-file="css/analog.css">
+    #aa .actor {
+      position: absolute;
+      transform-origin: 50% 100%;
+      transform: translate(-50%, -100%) rotate(var(--lean, 0deg));
+      ...
+    }
+  </script>
+  <p>
+    Every position in the game is in <strong>stage percent</strong>:
+    <code>x: 50, y: 70</code> means halfway across and 70% of the way
+    down. Because the stage keeps its shape, percentages always land on
+    the same bit of the painting.
+  </p>
+  <p>
+    <code>translate(-50%, -100%)</code> shifts each picture left by half
+    its width and up by its whole height, so the point at
+    <code>(left, top)</code> is the middle of its <strong>feet</strong>.
+    That's the natural point for a person: it's where they stand on the
+    floor. And <code>zIndex = Math.round(y)</code> means whoever stands
+    lower on the screen (nearer to you) is drawn in front. Walk behind a
+    customer and you pass behind them, with no extra code.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Why can Analog Appétit use HTML elements instead of a canvas?</p>
+      <ul>
+        <li>Canvases can't show pictures.</li>
+        <li data-right>Its rooms are still pictures and people move from spot to spot, so the browser's own elements are fast enough, and they bring buttons and text for free.</li>
+        <li>HTML elements are always faster than a canvas.</li>
+      </ul>
+      <p class="why">A game made of talking, menus and short walks doesn't need to redraw everything every frame.</p>
+    </div>
+    <div class="q">
+      <p>What does <code>transform: translate(-50%, -100%)</code> do to an actor?</p>
+      <ul>
+        <li>Flips it upside down.</li>
+        <li>Centres it in the stage.</li>
+        <li data-right>Makes its <code>left</code>/<code>top</code> point the middle of its feet.</li>
+      </ul>
+      <p class="why">Positions are where people stand, so the picture is pulled up and left to put its feet on that spot.</p>
+    </div>
+    <div class="q">
+      <p>Why is an actor's <code>zIndex</code> set to <code>Math.round(y)</code>?</p>
+      <ul>
+        <li data-right>Whoever stands lower on screen is nearer the viewer, so they're drawn in front.</li>
+        <li>To stop two actors standing in the same spot.</li>
+        <li>So that taller sprites are drawn first.</li>
+      </ul>
+      <p class="why">Sorting by the feet's height is the classic trick for depth in a top-down room.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="analog-scripts">
+  <p>
+    Tidesong and Spireclash are built from ES modules with
+    <code>import</code> and <code>export</code>. Analog Appétit does it
+    the older way: a long list of <strong>classic scripts</strong>, loaded
+    in order at the bottom of the page.
+  </p>
+  <script type="text/plain" data-lang="html" data-file="analog.html">
+    <script src="js/analog/districts.js"><\/script>
+    <script src="js/analog/data.js"><\/script>
+    <script src="js/analog/shopdata.js"><\/script>
+    <script src="js/analog/rules.js"><\/script>
+    <script src="js/analog/staffrules.js"><\/script>
+    <script src="js/analog/servicerules.js"><\/script>
+    <script src="js/analog/tearules.js"><\/script>
+    ...
+    <script src="js/analog/save.js"><\/script>
+    <script src="js/analog/ui.js"><\/script>
+    <script src="js/analog/nav.js"><\/script>
+    <script src="js/analog/world.js"><\/script>
+    <script src="js/analog/math.js"><\/script>
+    <script src="js/analog/people.js"><\/script>
+    <script src="js/analog/main.js"><\/script>
+    ...
+    <script src="js/analog/notebook.js"><\/script>
+  </script>
+
+  <h2>Every file has the same wrapper</h2>
+  <script type="text/plain" data-file="js/analog/save.js">
+    (function () {
+      const AA = (window.AA = window.AA || {});
+      const slots = 3;
+      ...
+      function read(slot) { ... }
+      function write(slot, view) { ... }
+      ...
+      AA.save = Object.assign({
+        all, cafeName, defaultCafe, describe, fresh, freshShop, key, read, remove, shopName, slots, write
+      }, named);
+    })();
+  </script>
+  <p>
+    Two ideas make this work:
+  </p>
+  <ol>
+    <li><strong>An IIFE</strong> (an immediately invoked function expression): <code>(function () { ... })();</code> defines a function and runs it at once. Everything declared inside (<code>slots</code>, <code>read</code>, <code>write</code>) is private to that function, so thirty files can each have a helper called <code>key</code> without clashing.</li>
+    <li><strong>One namespace object</strong>: <code>window.AA</code> (for Analog Appétit). The first file to run creates it (<code>window.AA || {}</code>), and every file hangs its public parts on it: <code>AA.save</code>, <code>AA.rules</code>, <code>AA.ui</code>, <code>AA.world</code> and so on. That's the only global the game makes.</li>
+  </ol>
+
+  <h2>Order matters</h2>
+  <p>
+    With no <code>import</code> lines, nothing tells the browser which
+    file needs which. The order of the script tags is the only thing that
+    does. <code>districts.js</code> goes first, and says so:
+  </p>
+  <script type="text/plain" data-file="js/analog/districts.js">
+    // ... Loaded first: nothing here needs the other modules.
+  </script>
+  <p>
+    <code>data.js</code> comes next because it reads the districts at the
+    moment it runs (<code>AA.districts.get("tea")</code>). But code that
+    runs <em>later</em>, inside a function called after everything has
+    loaded, can use files further down the list. That's why many files
+    reach their neighbours through tiny functions instead of grabbing them
+    straight away:
+  </p>
+  <script type="text/plain" data-file="js/analog/service.js">
+    const ui = () => {
+      return AA.ui;
+    };
+    const R = () => {
+      return AA.rules;
+    };
+  </script>
+  <p>
+    <code>ui()</code> looks up <code>AA.ui</code> when it's called, not
+    when the file loads, so it doesn't matter which of the two files
+    loaded first.
+  </p>
+
+  <h2>One module at the very end</h2>
+  <p>
+    The rest of the arcade (sign-in, the maths questions) is written as
+    ES modules. The game reaches it through one small
+    <code>type="module"</code> script after all the classic ones:
+  </p>
+  <script type="text/plain" data-lang="html" data-file="analog.html">
+    <script type="module">
+      // Arcade sign-in, then give each login its own save slots. Modules run
+      // before DOMContentLoaded, so this lands before the game boots.
+      import { gameQuestions } from "./js/game-shell.js";
+      import { initPage } from "./js/ui.js";
+
+      const session = initPage();
+      window.AA.saveScope = session?.username || "guest";
+
+      const questions = gameQuestions("analog");
+      window.AA.ask = async (options) => {
+        await questions.loaded;
+        await questions.ask(options);
+      };
+      ...
+    <\/script>
+  </script>
+  <p>
+    It's a <strong>bridge</strong>: it imports from the modules and puts
+    what the game needs onto <code>window.AA</code>. Module scripts run
+    after the page has been read but before the
+    <code>DOMContentLoaded</code> event, and that's the event
+    <code>main.js</code> waits for to start the game:
+  </p>
+  <script type="text/plain" data-file="js/analog/main.js">
+    document.addEventListener("DOMContentLoaded", boot);
+  </script>
+  <p>
+    So by the time the title screen appears, <code>AA.saveScope</code>
+    and <code>AA.ask</code> are already in place.
+  </p>
+
+  <div class="tip">
+    <strong>Why not modules everywhere?</strong> Classic scripts can be
+    loaded into Node.js with nothing but <code>vm.runInContext</code>
+    and a pretend <code>window</code>, which is exactly how the game's
+    tests load its rules (you'll see this in the next lesson). Both
+    styles work. The important thing is that each file has one job and a
+    clear way in.
+  </div>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>What does wrapping a file in <code>(function () { ... })();</code> achieve?</p>
+      <ul>
+        <li>It makes the file load faster.</li>
+        <li data-right>Everything declared inside is private to that file, so names can't clash between files.</li>
+        <li>It turns the file into an ES module.</li>
+      </ul>
+      <p class="why">Only what's put on <code>AA</code> is shared. The rest stays inside the function.</p>
+    </div>
+    <div class="q">
+      <p>Why does <code>service.js</code> use <code>const ui = () =&gt; AA.ui;</code> instead of <code>const ui = AA.ui;</code>?</p>
+      <ul>
+        <li>Arrow functions are faster.</li>
+        <li data-right>It looks <code>AA.ui</code> up when it's used, so it works whichever file loaded first.</li>
+        <li><code>AA.ui</code> changes every frame.</li>
+      </ul>
+      <p class="why">A lookup at call time removes any worry about load order for code that runs later.</p>
+    </div>
+    <div class="q">
+      <p>Why is <code>AA.ask</code> ready before the game boots?</p>
+      <ul>
+        <li>Because it's defined in <code>districts.js</code>.</li>
+        <li data-right>Module scripts run before <code>DOMContentLoaded</code>, and <code>main.js</code> boots on that event.</li>
+        <li>Because the game waits one second before starting.</li>
+      </ul>
+      <p class="why">Knowing when each kind of script runs lets the bridge land just in time.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="analog-rules">
+  <p>
+    The most important design decision in Analog Appétit is written at
+    the top of <code>rules.js</code>:
+  </p>
+  <script type="text/plain" data-file="js/analog/rules.js">
+    // The shop's rules: money, stock, equipment, recipes, reputation, the loan,
+    // the districts and moving up a level. ...
+    // Every function takes the save state `s` and reads the fixed game data in
+    // AA.data. Nothing here touches the page, so the whole economy can be
+    // tested on its own (rules.test.mjs). Commands change `s` and return what
+    // happened; the scenes only turn that into dialogue and sprites.
+  </script>
+  <p>
+    The game is split into two halves. The <strong>rules</strong>
+    (<code>rules.js</code>, <code>staffrules.js</code>,
+    <code>servicerules.js</code> and the kitchen files) decide everything:
+    what can be bought, what a cup earns, who quits. The
+    <strong>scenes</strong> (<code>cafe.js</code>,
+    <code>grocery.js</code>, <code>office.js</code> and the rest) show it:
+    they walk people about, type out dialogue and pop up toasts.
+  </p>
+
+  <h2>A command returns what happened</h2>
+  <script type="text/plain" data-file="js/analog/rules.js">
+    function buyIngredient(s, id) {
+      const it = D().ingredients[id];
+      if (!stocked(s).includes(id) || s.money < it.price) {
+        return { ok: false };
+      }
+      s.money -= it.price;
+      s.inventory[id] += it.pack;
+      return { item: it, ok: true };
+    }
+  </script>
+  <p>
+    <code>buyIngredient</code> doesn't know there's a grocery scene, or a
+    toast, or a page at all. It checks the rules, changes the save
+    <code>s</code>, and returns an object saying what happened. The scene
+    decides what to <em>say</em> about it:
+  </p>
+  <script type="text/plain" data-file="js/analog/grocery.js">
+    const { item, ok } = AA.rules.buyIngredient(s, btn.dataset.buy);
+    if (!ok) {
+      return;
+    }
+    ui().hud();
+    ui().toast(`Bought ${item.name} (+${item.pack}).`);
+    AA.game.save(true);
+  </script>
+  <p>
+    Bigger rules return bigger reports. When a customer is served,
+    <code>settle</code> works out the price, the tip, the reputation and
+    whether this drink can now be automated, and hands all of it back:
+  </p>
+  <script type="text/plain" data-file="js/analog/rules.js">
+    // Settles one brewed order. `score` runs from 0 (too slow) to 1. ...
+    // Returns the outcome for the scene:
+    // { delighted, happy, paid, price, tip, slip, justAutomatable }.
+    function settle(s, recipeId, brew, rng) {
+      ...
+      const happy = score + kitSum(s, "happy") >= 0.35;
+      if (!happy) {
+        const paid = score === 0 ? 0 : r.price;
+        s.money += paid;
+        walkOut(s);
+        return { happy, justAutomatable, paid, price: paid, slip: 0, tip: 0 };
+      }
+      ...
+      return { delighted: delight > 0, happy, justAutomatable, paid: price + tip, price, slip, tip };
+    }
+  </script>
+
+  <h2>Chance you can control</h2>
+  <p>
+    Look at the last parameter of <code>settle</code>: <code>rng</code>.
+    Any rule that rolls a dice takes one, and uses
+    <code>(rng || Math.random)()</code>. In the game nobody passes it, so
+    the real <code>Math.random</code> is used. A test can pass its own:
+  </p>
+  <script type="text/plain" data-file="js/analog/rules.test.mjs">
+    // Always under / always over any chance roll.
+    const lucky = () => {
+      return 0;
+    };
+    const unlucky = () => {
+      return 0.99;
+    };
+  </script>
+  <p>
+    With <code>lucky</code>, every "half the time" event happens; with
+    <code>unlucky</code>, none does. A random game becomes perfectly
+    repeatable under test.
+  </p>
+
+  <h2>Testing the rules without a browser</h2>
+  <p>
+    Because the rules never touch <code>document</code>, they can run in
+    Node.js. The game's source keeps a set of test files beside the
+    scripts (they aren't copied to the arcade). A small helper loads the
+    rules the same way the page does:
+  </p>
+  <script type="text/plain" data-file="js/analog/testkit.mjs">
+    export function rulesFiles() {
+      const html = readFileSync(new URL("../../analog.html", import.meta.url), "utf8");
+      const files = [...html.matchAll(/<script src="js\/analog\/([^"]+)"/g)].map((m) => {
+        return m[1];
+      });
+      return files.slice(0, files.indexOf("save.js") + 1);
+    }
+
+    // A fresh sandbox with the rules loaded; returns it (its `window.AA`).
+    export function loadRules() {
+      const sandbox = { window: {} };
+      vm.createContext(sandbox);
+      for (const file of rulesFiles()) {
+        const code = readFileSync(new URL(file, import.meta.url), "utf8");
+        vm.runInContext(code, sandbox, { filename: file });
+      }
+      return sandbox;
+    }
+  </script>
+  <p>
+    It reads <code>analog.html</code> itself to find the script list, so
+    the tests and the page can never load different files. Every script
+    up to <code>save.js</code> is rules or data, so those run in a sandbox
+    whose only global is an empty <code>window</code>. Then a test reads
+    like a story about the shop:
+  </p>
+  <script type="text/plain" data-file="js/analog/rules.test.mjs">
+    it("sells a pack when it is stocked and affordable, and nothing otherwise", () => {
+      const s = fresh();
+      assert.equal(R.buyIngredient(s, "greenLeaf").ok, true);
+      assert.equal(s.money, 18, "half price: $2 a pack");
+      assert.equal(s.inventory.greenLeaf, 6);
+      assert.equal(R.buyIngredient(s, "honey").ok, false, "honey is not on the shelf yet");
+      s.money = 0;
+      assert.equal(R.buyIngredient(s, "sugar").ok, false);
+      assert.equal(s.money, 0);
+    });
+  </script>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>What does a rule like <code>buyIngredient</code> do when it succeeds?</p>
+      <ul>
+        <li>Shows a toast saying what was bought.</li>
+        <li data-right>Changes the save and returns an object saying what happened.</li>
+        <li>Redraws the grocery shelves.</li>
+      </ul>
+      <p class="why">Rules decide and report. Scenes turn the report into words and pictures.</p>
+    </div>
+    <div class="q">
+      <p>Why do the chance rules accept an <code>rng</code> parameter?</p>
+      <ul>
+        <li>To make the game harder.</li>
+        <li>Because <code>Math.random</code> doesn't work in Node.js.</li>
+        <li data-right>So a test can pass a fixed "dice" and get the same result every time.</li>
+      </ul>
+      <p class="why"><code>(rng || Math.random)()</code> uses the real dice in the game and a fake one in tests.</p>
+    </div>
+    <div class="q">
+      <p>Why can the rules files run in Node.js with only <code>{ window: {} }</code>?</p>
+      <ul>
+        <li data-right>They never touch <code>document</code> or anything else on the page.</li>
+        <li>Node.js has a built-in <code>document</code>.</li>
+        <li>The tests rewrite them first.</li>
+      </ul>
+      <p class="why">Keeping the page out of the rules is what makes them testable on their own.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="analog-data">
+  <p>
+    How does the grocery know what to sell? How does a new kettle make
+    water boil faster? None of it is written as <code>if</code>
+    statements about kettles. It's <strong>data</strong>: tables in
+    <code>data.js</code> that the rules read.
+  </p>
+
+  <h2>Ingredients and recipes</h2>
+  <script type="text/plain" data-file="js/analog/data.js">
+    // Each pack buys this many servings. `start` items are on the shelf from
+    // day one; the rest appear once a research note mentions them.
+    const ingredients = {
+      greenLeaf: { name: "Green tea leaves", pack: 6, price: 2, start: true, icon: "🍃" },
+      blackLeaf: { name: "Black tea leaves", pack: 6, price: 2, start: true, icon: "🫖" },
+      sugar: { name: "Sugar", pack: 10, price: 1, start: true, icon: "🧂" },
+      honey: { name: "Honey", pack: 6, price: 2, icon: "🍯" },
+      ...
+    };
+
+    const recipes = {
+      greenTea: {
+        name: "Green Tea", price: 3, ings: ["greenLeaf"], tools: ["grind", "boil"],
+        steps: ["Grind leaves", "Boil water", "Steep", "Pour"]
+      },
+      ...
+      chai: {
+        name: "Masala Chai", price: 8, ings: ["blackLeaf", "milk", "spices"],
+        tools: ["grind", "boil", "stockpot", "strainer"],
+        steps: ["Grind spices", "Boil water", "Simmer", "Warm milk", "Strain", "Pour"]
+      },
+      ...
+    };
+  </script>
+  <p>
+    Each thing has an <strong>id</strong> (<code>greenLeaf</code>,
+    <code>chai</code>) used everywhere in the code and the save, plus the
+    details: names, prices, icons. A recipe lists its ingredient ids and
+    the tools it needs. Adding a new tea means adding an entry here, not
+    hunting through the scenes.
+  </p>
+
+  <h2>Things that unlock</h2>
+  <script type="text/plain" data-file="js/analog/data.js">
+    // Research notes. Customers share one once you have served `served`
+    // customers; ordering the matching item at the rival café reveals it early.
+    const notes = {
+      blackTea: { served: 0, unlocks: [], text: "Victoria: \"Plain black tea is a classic. ...\"" },
+      sweetBlack: { served: 1, unlocks: [], text: "A regular: \"Black tea with a spoon of sugar ...\"" },
+      honeyGreen: { served: 2, unlocks: ["honey"], text: "A student: \"Green tea is lovely, but a little honey ...\"" },
+      ...
+    };
+  </script>
+  <p>
+    The grocery's shelves are worked out from the data every time you
+    look, never stored:
+  </p>
+  <script type="text/plain" data-file="js/analog/rules.js">
+    // Ingredients the grocery sells right now.
+    function stocked(s) {
+      const ids = Object.keys(D().ingredients).filter((id) => {
+        return D().ingredients[id].start;
+      });
+      s.notes.forEach((n) => {
+        D().notes[n].unlocks.forEach((id) => {
+          if (!ids.includes(id)) {
+            ids.push(id);
+          }
+        });
+      });
+      return ids;
+    }
+  </script>
+  <p>
+    Start with everything marked <code>start</code>, then add whatever
+    each known note <code>unlocks</code>. Because it's <em>derived</em>
+    from the notes in the save, it can never get out of step with them.
+    There's no "shelf" list to forget to update.
+  </p>
+
+  <h2>Equipment carries its own effects</h2>
+  <script type="text/plain" data-file="js/analog/data.js">
+    const equipment = {
+      pot: { name: "Cooking pot", price: 0, owned: true, desc: "Sits on the stove and boils water. Slowly." },
+      ...
+      kettle: { name: "Copper kettle", price: 9, served: 3, desc: "Boils far faster than the old pot: ..." },
+      strainer: { name: "Fine strainer", price: 7, served: 5, happy: 0.1, desc: "Smoother tea, ..." },
+      ...
+      teapot: { name: "Copper teapot", price: 15, served: 12, tip: 1, desc: "Pretty service. +$1 tip from happy customers." },
+      ...
+      purifier: { name: "Water purifier", price: 20, served: 18, rep: 1, desc: "Clean, soft water in every cup: ..." },
+      ...
+      espresso: { name: "Espresso machine", price: 37, note: "matchaLatte", milkBonus: 1, desc: "..." }
+    };
+  </script>
+  <p>
+    Some pieces of kit just sit there carrying a number:
+    <code>tip: 1</code>, <code>rep: 1</code>, <code>happy: 0.1</code>.
+    The rules add them all up with one small function:
+  </p>
+  <script type="text/plain" data-file="js/analog/rules.js">
+    // An effect of the equipment owned, added up: `tip`, `rep`, `happy` or
+    // `milkBonus` (see the equipment in data.js).
+    function kitSum(s, effect) {
+      return s.equipment.reduce((sum, id) => {
+        const e = D().equipment[id];
+        return sum + (e && e[effect] ? e[effect] : 0);
+      }, 0);
+    }
+  </script>
+  <p>
+    <code>settle</code> then just asks <code>kitSum(s, "tip")</code>. It
+    never says "if they own the teapot". A new gadget that adds a tip
+    needs one line of data and no new code. That's the pay-off of
+    describing things as data: the rules stay small and general, and the
+    content can grow.
+  </p>
+
+  <h2>And what's on sale</h2>
+  <script type="text/plain" data-file="js/analog/rules.js">
+    // Equipment on sale: not owned, and unlocked by customers or research.
+    function forSale(s) {
+      return Object.keys(D().equipment).filter((id) => {
+        const e = D().equipment[id];
+        if (e.owned || owns(s, id)) {
+          return false;
+        }
+        ...
+        if (e.note) {
+          return s.notes.includes(e.note);
+        }
+        return s.served >= e.served;
+      });
+    }
+  </script>
+  <p>
+    Equipment unlocks one of two ways, again written as data: a
+    <code>served</code> count (the kettle appears after 3 customers) or a
+    <code>note</code> (the espresso machine appears once you know about
+    matcha lattes).
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Why does <code>stocked(s)</code> work out the shelves each time instead of storing a list in the save?</p>
+      <ul>
+        <li>Storing lists in a save isn't allowed.</li>
+        <li data-right>Deriving it from the known notes means it can never get out of step with them.</li>
+        <li>It's faster than reading a list.</li>
+      </ul>
+      <p class="why">Store the facts (which notes are known) and work out the rest.</p>
+    </div>
+    <div class="q">
+      <p>A new "silver tray" should add $1 to every happy customer's tip. What's the least you'd need to change?</p>
+      <ul>
+        <li>Add an <code>if</code> for the tray in <code>settle</code>.</li>
+        <li data-right>Add an equipment entry with <code>tip: 1</code>; <code>kitSum</code> picks it up.</li>
+        <li>Write a new <code>trayTip</code> rule.</li>
+      </ul>
+      <p class="why">Effects live on the equipment, and one function adds them up.</p>
+    </div>
+    <div class="q">
+      <p>When does the espresso machine go on sale?</p>
+      <ul>
+        <li>After 37 customers.</li>
+        <li>From the first day.</li>
+        <li data-right>Once the <code>matchaLatte</code> note is known.</li>
+      </ul>
+      <p class="why">It has <code>note: "matchaLatte"</code>, so <code>forSale</code> checks the notes instead of the served count.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="analog-recipes">
+  <p>
+    New drinks go on the menu only once Victoria has tasted them. In her
+    office you pick some ingredients, and she works out what you've made.
+    This lesson follows that one rule, because it packs three useful ideas
+    into a few lines.
+  </p>
+
+  <h2>Jobs: any tool will do</h2>
+  <script type="text/plain" data-file="js/analog/data.js">
+    // Recipes name either a piece of equipment or one of these jobs, which
+    // any tool in the list can do. `name` is how a missing job is described.
+    const jobs = {
+      boil: { name: "a pot or kettle", tools: ["kettle", "pot"] },
+      grind: { name: "a mortar and pestle or a grinder", tools: ["grinder", "smallGrinder", "mortar"] }
+    };
+  </script>
+  <script type="text/plain" data-file="js/analog/rules.js">
+    // A recipe's tool is either a piece of equipment or a job (boil, grind)
+    // that any of several tools can do.
+    function hasTool(s, tool) {
+      const job = D().jobs[tool];
+      if (!job) {
+        return owns(s, tool);
+      }
+      return job.tools.some((id) => {
+        return owns(s, id);
+      });
+    }
+
+    function missingTools(s, recipeId) {
+      return D().recipes[recipeId].tools.filter((t) => {
+        return !hasTool(s, t);
+      });
+    }
+  </script>
+  <p>
+    A recipe says it needs <code>"boil"</code>, not "the pot". Then
+    buying a kettle can't break a recipe: the kettle is in the
+    <code>boil</code> list too. <code>.some()</code> asks "does
+    <em>any</em> of these tools pass?", and <code>missingTools</code>
+    collects every tool or job the kitchen can't cover.
+  </p>
+
+  <h2>Which recipe is this?</h2>
+  <script type="text/plain" data-file="js/analog/rules.js">
+    // Every recipe made from exactly these ingredients. Teas never share a
+    // set; a few donuts do (cake and glazed differ only at the finish).
+    function findRecipes(picked) {
+      return Object.keys(D().recipes).filter((id) => {
+        const ings = D().recipes[id].ings;
+        return ings.length === picked.length && ings.every((i) => {
+          return picked.includes(i);
+        });
+      });
+    }
+  </script>
+  <p>
+    This compares two lists as <strong>sets</strong>: the order you
+    picked things in doesn't matter. Two checks together mean "exactly
+    the same ingredients":
+  </p>
+  <ul>
+    <li><strong>Same length</strong>: nothing extra was picked.</li>
+    <li><strong>Every recipe ingredient was picked</strong>: nothing is missing.</li>
+  </ul>
+  <p>
+    Either check alone isn't enough. "Every ingredient was picked" passes
+    if you threw in extra lemons; "same length" passes for any three
+    things.
+  </p>
+
+  <h2>Victoria tastes it</h2>
+  <script type="text/plain" data-file="js/analog/rules.js">
+    // Victoria tastes what the player made from `picked`. Results:
+    // "unknown" (no such recipe), "known" (already approved), "tools" (with
+    // the missing `tools`), or "approved" (ingredients used, on the list).
+    // Where several recipes share the ingredients, she judges the first one
+    // still waiting for approval, an idea in the notebook first.
+    function present(s, picked) {
+      const all = findRecipes(picked);
+      const waiting = all.filter((r) => {
+        return !s.approved.includes(r);
+      });
+      const id = waiting.find((r) => {
+        return s.notes.includes(r);
+      }) || waiting[0] || all[0];
+      if (!id) {
+        return { result: "unknown" };
+      }
+      if (s.approved.includes(id)) {
+        return { id, result: "known" };
+      }
+      const tools = missingTools(s, id);
+      if (tools.length) {
+        return { id, result: "tools", tools };
+      }
+      D().recipes[id].ings.forEach((i) => {
+        s.inventory[i] -= 1;
+      });
+      s.approved.push(id);
+      learn(s, id);
+      return { id, result: "approved" };
+    }
+  </script>
+  <p>
+    Notice the shape: a list of <strong>early returns</strong>, each one a
+    different <code>result</code>, and only the very last path changes
+    the save. Every "no" leaves the stock alone. The chain
+    <code>a || b || c</code> picks the best candidate: a waiting recipe
+    you have a note for, else any waiting one, else the first match.
+  </p>
+  <p>
+    And here's the scene, turning each <code>result</code> into
+    Victoria's words:
+  </p>
+  <script type="text/plain" data-file="js/analog/office.js">
+    async function judge(picked) {
+      const D = AA.data;
+      const out = AA.rules.present(AA.state, picked);
+      ...
+      if (out.result === "unknown") {
+        await ui().say([v("Hmm. That combination doesn't quite work. Look at the ideas in your notebook.")]);
+        testKitchen();
+        return;
+      }
+      const r = D.recipes[out.id];
+      if (out.result === "known") {
+        await ui().say([v(`That's ${r.name}. I've already approved it, so it's ready for your menu.`)]);
+        ...
+      }
+      if (out.result === "tools") {
+        const names = out.tools.map((t) => {
+          return AA.rules.toolName(t);
+        }).join(" and ");
+        await ui().say([v(`${r.name} sounds promising, but you can't make it properly without: ${names}.`)]);
+        ...
+      }
+      ...
+    }
+  </script>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Why does a recipe ask for the job <code>"boil"</code> rather than <code>"pot"</code>?</p>
+      <ul>
+        <li>"boil" is shorter to type.</li>
+        <li data-right>Any tool in the job's list will do, so a new kettle works for every boiling recipe.</li>
+        <li>Pots can't be bought.</li>
+      </ul>
+      <p class="why"><code>hasTool</code> passes if <em>some</em> tool for the job is owned.</p>
+    </div>
+    <div class="q">
+      <p>The player picks green leaves, honey and lemon. Honey Green Tea needs green leaves and honey. What does <code>findRecipes</code> say?</p>
+      <ul>
+        <li>Honey Green Tea, because both its ingredients were picked.</li>
+        <li data-right>Nothing: the lengths differ, so it isn't exactly that recipe.</li>
+        <li>An error.</li>
+      </ul>
+      <p class="why">The length check rules out extra ingredients.</p>
+    </div>
+    <div class="q">
+      <p>When <code>present</code> returns <code>"tools"</code>, what has it changed in the save?</p>
+      <ul>
+        <li>It used one of each ingredient.</li>
+        <li>It added the recipe to the notebook.</li>
+        <li data-right>Nothing.</li>
+      </ul>
+      <p class="why">Only the final, successful path touches the save.</p>
+    </div>
+  </div>
+  <p>
+    Next, a lab: build the same taste test for a smoothie bar.
+  </p>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="analog-districts">
+  <p>
+    Pay off the tea shop's loan, hire a full team, and Victoria opens a
+    donut shop in a new district. Then a sandwich shop, then a pizzeria.
+    Each one has its own street, its own robot rival, its own grocery and
+    its own lines of dialogue. Where does all that live?
+  </p>
+
+  <h2>A registry</h2>
+  <p>
+    In one list at the top of <code>districts.js</code>, the first file
+    the page loads:
+  </p>
+  <script type="text/plain" data-file="js/analog/districts.js">
+    const all = [
+      {
+        defaultName: "Pour Choice",
+        grocery: { art: "grocery.jpg", name: "Leaf & Bean Provisions", place: "grocery", room: "shared", sign: "sign neon" },
+        here: "Your tea shop",
+        id: "tea",
+        kitchenKind: "tea",
+        level: 1,
+        loan: 300,
+        nameKey: "cafeName",
+        rival: "Circuit Café",
+        ...
+        saveKey: null,
+        scene: "cafe",
+        shop: "tea shop",
+        start: { approved: ["greenTea"], menu: ["greenTea"], notes: ["blackTea"] },
+        street: "Steeple Steep Quarter",
+        talk: { ... }
+      },
+      {
+        defaultName: "Round Here",
+        ...
+        id: "donut",
+        kitchenKind: "donut",
+        level: 2,
+        loan: 500,
+        ...
+        saveKey: "donut",
+        scene: "donutshop",
+        shop: "donut shop",
+        start: { approved: ["cakeDonut"], menu: ["cakeDonut"], notes: ["classicGlazed"] },
+        street: "Sugarloop Lane",
+        ...
+      },
+      ...
+      {
+        // Level 5, the fine-dining restaurant: planned, not open. ...
+        id: "fine",
+        kitchenKind: "fine",
+        level: 5,
+        nameKey: "fineName",
+        planned: true,
+        saveKey: "fine"
+      }
+    ];
+  </script>
+  <p>
+    Every fact that differs between the shops is a field on its entry:
+    which level opens it, how big its loan is, which scene is its shop,
+    what's approved on day one. The comment above the list puts it
+    plainly: <em>"a new district is a new entry (plus its data in
+    shopdata.js and its kitchen plug-in), not an edit in every file."</em>
+  </p>
+  <p>
+    The <code>talk</code> field even holds <strong>functions</strong>.
+    Victoria's briefing for a new shop is a function that takes her
+    speaking helper, the save and the loan, and returns her lines. Data
+    can be code too, as long as every entry gives the same shape.
+  </p>
+
+  <h2>Small questions about the list</h2>
+  <script type="text/plain" data-file="js/analog/districts.js">
+    // The districts players can reach, in level order.
+    function enabled() {
+      return all.filter((d) => {
+        return !d.planned;
+      });
+    }
+
+    function get(id) {
+      return all.find((d) => {
+        return d.id === id;
+      }) || null;
+    }
+
+    // The open district that a level opens, or null (Level 5 while the fine
+    // dining restaurant is only planned).
+    function atLevel(level) {
+      return enabled().find((d) => {
+        return d.level === level;
+      }) || null;
+    }
+
+    // Why `d` can't be visited until its level: its own words, else the shop
+    // before it must pay its loan and fill its team.
+    function lockedWhy(d) {
+      if (d.locked) {
+        return d.locked;
+      }
+      const prev = atLevel(d.level - 1);
+      return `It opens at Level ${d.level}: pay off the ${prev.shop}'s loan, hire its waitress, cashier ` +
+        "and chef, then ask Victoria to move up a level.";
+    }
+  </script>
+  <p>
+    The rest of the game never loops over the list itself. It asks these
+    helpers. The travel menu shows <code>enabled()</code>, moving up a
+    level opens <code>atLevel(level + 1)</code>, and a locked tab explains
+    itself with <code>lockedWhy(d)</code>.
+  </p>
+  <p>
+    Look at the <code>planned</code> flag. The fine-dining restaurant is
+    in the list, so code that will need it can be written and tested,
+    but <code>enabled()</code> leaves it out, so players never see it. A
+    feature can sit in the code, switched off, until it's ready.
+  </p>
+
+  <h2>Each district's data, built from the tea shop's</h2>
+  <p>
+    The donut shop sells donuts, not tea, so it needs its own
+    ingredients, recipes and equipment. But much of the game data (how
+    loyalty works, how chatting works) is the same. So
+    <code>data.js</code> builds each district's data from the tea shop's,
+    with its own parts swapped in:
+  </p>
+  <script type="text/plain" data-file="js/analog/data.js">
+    function shopData(base, here, spec) {
+      return Object.assign({}, base, {
+        aiMenu: spec.aiMenu,
+        ...
+        equipment: spec.equipment,
+        ingredients: spec.ingredients,
+        jobs: spec.jobs || {},
+        kitchen: spec.kitchen,
+        kitchenKind: here.kitchenKind,
+        // A fresh loan from Victoria for the shop and its kit.
+        loan: Object.assign({}, base.loan, { start: here.loan }),
+        ...
+        notes: spec.notes,
+        recipes: spec.recipes,
+        ...
+      });
+    }
+
+    AA.datasets = { tea };
+    AA.addDataset = (id, spec) => {
+      const here = AA.districts.get(id);
+      AA.datasets[id] = shopData(tea, here, spec(tea, here));
+    };
+    Object.defineProperty(AA, "data", {
+      configurable: true,
+      enumerable: true,
+      get() {
+        return AA.datasets[AA.district ? AA.district() : "tea"] || tea;
+      }
+    });
+  </script>
+  <p>
+    <code>Object.assign({}, base, { ... })</code> copies every field of
+    the tea data into a new object, then overwrites the ones listed. And
+    <code>AA.data</code> is a <strong>getter</strong>: reading it runs a
+    function that returns the data for whichever district you're standing
+    in. Code that reads <code>AA.data.recipes</code> gets teas in the tea
+    shop and donuts in the donut shop, without knowing there's a
+    difference.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>What would adding a sixth district mostly involve?</p>
+      <ul>
+        <li>Editing travel, saving, the office, the grocery and the rival café.</li>
+        <li data-right>A new entry in the registry, its data in <code>shopdata.js</code> and its kitchen plug-in.</li>
+        <li>Copying <code>rules.js</code>.</li>
+      </ul>
+      <p class="why">The whole point of the registry is that other files read their facts from it.</p>
+    </div>
+    <div class="q">
+      <p>Why is the fine-dining district in the list at all?</p>
+      <ul>
+        <li>By mistake.</li>
+        <li data-right>So code for it can be built and tested while <code>planned</code> keeps it out of every list players see.</li>
+        <li>So players can visit it early.</li>
+      </ul>
+      <p class="why"><code>enabled()</code> filters out anything <code>planned</code>.</p>
+    </div>
+    <div class="q">
+      <p>Why is <code>AA.data</code> defined with a getter?</p>
+      <ul>
+        <li>So nobody can change the data.</li>
+        <li>Getters are faster than plain properties.</li>
+        <li data-right>So reading it gives the data of the district you're in now.</li>
+      </ul>
+      <p class="why">A getter is a function that runs on every read, so the answer can change as you travel.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="analog-views">
+  <p>
+    When the game was first made there was one shop, and the save held
+    its fields directly: <code>s.money</code>, <code>s.menu</code>,
+    <code>s.staff</code>, <code>s.loan</code>. Hundreds of rules were
+    written that way. Then came the donut shop, with its own menu, staff
+    and loan. How do you add a second shop without rewriting every rule?
+  </p>
+
+  <h2>Shared and per-shop fields</h2>
+  <p>
+    The tea shop's fields stay where they always were. Each later shop
+    gets its own object inside the save (<code>s.donut</code>,
+    <code>s.sandwich</code>, <code>s.pizza</code>) holding the same
+    field names. A few fields belong to the <em>player</em>, not a shop,
+    and are shared by all of them:
+  </p>
+  <script type="text/plain" data-file="js/analog/rules.js">
+    const shared = new Set([
+      "cafeOutfit", "day", "district", "gender", "introDone", "level", "location", "money", "name", "savedAt", "version"
+    ].concat(...AA.districts.all.map((d) => {
+      return [d.saveKey, d.nameKey].filter(Boolean);
+    })));
+  </script>
+  <p>
+    Money is shared: you have one purse. The menu isn't: each shop has
+    its own.
+  </p>
+
+  <h2>A Proxy that routes every key</h2>
+  <p>
+    A <code>Proxy</code> is an object that stands in front of another
+    one (its <strong>target</strong>) and lets you decide what happens
+    when code reads, writes or checks a key. Analog Appétit builds one
+    for each shop:
+  </p>
+  <script type="text/plain" data-file="js/analog/rules.js">
+    function handlerFor(key) {
+      const shopOf = (t, k) => {
+        return shared.has(k) ? t : t[key];
+      };
+      return {
+        deleteProperty(t, k) {
+          return delete shopOf(t, k)[k];
+        },
+        get(t, k) {
+          if (k === isView) {
+            return t;
+          }
+          return typeof k === "symbol" ? t[k] : shopOf(t, k)[k];
+        },
+        has(t, k) {
+          return typeof k === "symbol" ? k in t : k in shopOf(t, k);
+        },
+        set(t, k, value) {
+          shopOf(t, k)[k] = value;
+          return true;
+        }
+      };
+    }
+  </script>
+  <p>
+    The target <code>t</code> is the whole save, and <code>key</code> is
+    the shop (<code>"donut"</code>, say). <code>shopOf</code> is the one
+    decision: a shared key lives on the save itself, anything else in
+    <code>t.donut</code>. Every trap uses it, so through this
+    <strong>view</strong>:
+  </p>
+  <ul>
+    <li><code>view.money</code> reads <code>s.money</code>, and <code>view.money -= 2</code> spends from the one shared purse.</li>
+    <li><code>view.menu</code> reads <code>s.donut.menu</code>, and <code>view.menu.push(...)</code> changes the donut menu.</li>
+    <li><code>"staff" in view</code> checks the donut shop.</li>
+  </ul>
+  <p>
+    So <code>buyIngredient(view, "flour")</code>, written long before the
+    donut shop existed, just works. It thinks it's looking at a one-shop
+    save.
+  </p>
+
+  <h2>Made once, found again</h2>
+  <script type="text/plain" data-file="js/analog/rules.js">
+    const isView = Symbol("view");
+    const views = new WeakMap();
+
+    function rootOf(s) {
+      return s && s[isView] ? s[isView] : s;
+    }
+
+    function view(s, district) {
+      ...
+      const root = rootOf(s);
+      const key = district || districtOf(root);
+      ...
+      if (!views.has(root)) {
+        views.set(root, {});
+      }
+      const mine = views.get(root);
+      if (!mine[key]) {
+        mine[key] = new Proxy(root, handlerFor(key));
+      }
+      return mine[key];
+    }
+  </script>
+  <ul>
+    <li><strong>A <code>WeakMap</code></strong> keyed by the save remembers each save's views, so asking twice gives the <em>same</em> view object. "Weak" means it doesn't keep an old save alive: once nothing else uses that save, its entry can be cleared away.</li>
+    <li><strong>A private <code>Symbol</code></strong>, <code>isView</code>, is a key nobody else can type. The <code>get</code> trap answers it with the real save, so <code>rootOf(view)</code> gets back to the whole save (to write it to storage, say), and <code>rootOf(save)</code> just returns the save, because a plain save has no such key.</li>
+  </ul>
+
+  <h2>Every rule sees the right shop</h2>
+  <p>
+    The last piece: the rules are published through a wrapper that swaps
+    in the right view and the right data before each call.
+  </p>
+  <script type="text/plain" data-file="js/analog/rules.js">
+    function shopCall(fn) {
+      return function (s, ...rest) {
+        if (!isSave(s)) {
+          return fn(s, ...rest);
+        }
+        const prev = cur;
+        cur = AA.datasets ? AA.datasets[districtOf(s)] : null;
+        try {
+          return fn(view(s), ...rest);
+        } finally {
+          cur = prev;
+        }
+      };
+    }
+  </script>
+  <p>
+    <code>try ... finally</code> puts <code>cur</code> back however the
+    rule ends, even if it throws. And the game's <code>AA.state</code> is
+    a getter too, handing every scene the view of the district it's in:
+  </p>
+  <script type="text/plain" data-file="js/analog/main.js">
+    let root = null;
+    Object.defineProperty(AA, "state", {
+      configurable: true,
+      enumerable: true,
+      get() {
+        return root && AA.rules ? AA.rules.view(root) : root;
+      },
+      set(value) {
+        root = AA.rules && AA.rules.rootOf ? AA.rules.rootOf(value) : value;
+      }
+    });
+  </script>
+
+  <div class="tip">
+    <strong>Proxies are powerful, so use them sparingly.</strong> Here one
+    solved a real problem: hundreds of rules written for one shop could
+    serve four without a single edit, and old saves load unchanged. For
+    new code, passing the right object in plainly is usually clearer.
+  </div>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>In the donut shop, a rule runs <code>s.money -= 3; s.inventory.flour += 6;</code> on its view. What changes in the save?</p>
+      <ul>
+        <li><code>s.money</code> and <code>s.inventory.flour</code>.</li>
+        <li data-right><code>s.money</code> and <code>s.donut.inventory.flour</code>.</li>
+        <li><code>s.donut.money</code> and <code>s.donut.inventory.flour</code>.</li>
+      </ul>
+      <p class="why">Money is a shared key; the inventory belongs to the shop.</p>
+    </div>
+    <div class="q">
+      <p>Why are the views kept in a <code>WeakMap</code>?</p>
+      <ul>
+        <li data-right>To reuse the same view for a save, without keeping an old save alive.</li>
+        <li>Because a <code>Proxy</code> can only be stored in a <code>WeakMap</code>.</li>
+        <li>To make the views read-only.</li>
+      </ul>
+      <p class="why">Keys of a <code>WeakMap</code> don't stop the garbage collector clearing them.</p>
+    </div>
+    <div class="q">
+      <p>What does <code>rootOf(view)</code> return, and how?</p>
+      <ul>
+        <li>The donut shop's object, by reading <code>view.donut</code>.</li>
+        <li data-right>The whole save: the <code>get</code> trap answers the private <code>isView</code> symbol with its target.</li>
+        <li>A copy of the save made with <code>JSON</code>.</li>
+      </ul>
+      <p class="why">Only the proxy knows that symbol, so only a view can answer it.</p>
+    </div>
+  </div>
+  <p>
+    Next, a lab: build the same kind of view for a pair of holiday lets.
+  </p>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="analog-world">
+  <p>
+    You walk about the shop with WASD or the arrow keys (or by clicking
+    the floor), you bump into the counter and the tables, and you press Q
+    to talk to whoever's near. All of that is in <code>world.js</code>.
+  </p>
+
+  <h2>The floor is a polygon</h2>
+  <p>
+    The rooms are paintings, so the game can't "see" where the tables
+    are. Each scene describes them instead, as
+    <strong>polygons</strong>: lists of <code>[x, y]</code> corners in
+    stage percent. One polygon outlines the floor; others outline every
+    piece of furniture (the <code>blocks</code>).
+  </p>
+  <script type="text/plain" data-file="js/analog/aicafe.js">
+    const floor = [
+      [21, 45.5], [36.5, 43.5], [37, 57.5], [45, 63], [59, 63], [66, 59], [75, 50],
+      [80, 46], [91, 54], [92.5, 64], [85, 73.5], [64, 91.5], [37, 91.5], [15, 75.5],
+      [8.5, 66], [8.5, 57], [21, 51]
+    ];
+  </script>
+  <script type="text/plain" data-file="js/analog/world.js">
+    function walkable(x, y) {
+      if (!inside(w.floor, x, y)) {
+        return false;
+      }
+      return !w.blocks.some((b) => {
+        return inside(b, x, y);
+      });
+    }
+  </script>
+  <p>
+    A spot is walkable if it's on the floor and in none of the blocks.
+    Add <code>?walls</code> to the game's address and it draws these
+    polygons over the room, which is how they were lined up with the
+    paintings.
+  </p>
+
+  <h2>Is a point inside a polygon?</h2>
+  <script type="text/plain" data-file="js/analog/nav.js">
+    function inside(poly, x, y) {
+      let hit = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i, i += 1) {
+        const [xi, yi] = poly[i];
+        const [xj, yj] = poly[j];
+        if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) {
+          hit = !hit;
+        }
+      }
+      return hit;
+    }
+  </script>
+  <p>
+    This is the classic <strong>ray casting</strong> test. Imagine a ray
+    from the point heading right, forever. Every time it crosses an edge
+    of the polygon, it goes from inside to outside or back. So count the
+    crossings: an odd number means the point is inside.
+  </p>
+  <ul>
+    <li>The loop visits every edge, from corner <code>j</code> to corner <code>i</code>. Starting <code>j</code> at the last corner closes the shape.</li>
+    <li><code>(yi &gt; y) !== (yj &gt; y)</code>: the edge spans the ray's height (one end above, one below).</li>
+    <li>The fraction works out where along the edge that height is reached, and <code>x &lt;</code> it checks that crossing is to the <em>right</em> of the point.</li>
+    <li><code>hit = !hit</code> flips at every crossing, so no counting is needed.</li>
+  </ul>
+  <p>
+    It works for any shape, even ones with inward corners like an L,
+    where a simpler "between the left and right walls" test would fail.
+  </p>
+
+  <h2>One step, with sliding</h2>
+  <script type="text/plain" data-file="js/analog/world.js">
+    function step(dt, now) {
+      const [dx, dy] = heading();
+      const len = Math.hypot(dx, dy);
+      if (!len) {
+        setWalking(false, now);
+        return;
+      }
+      const mx = (dx / len) * speed * dt;
+      const my = ((dy / len) * speed * dt) / aspect;
+      const tries = [[mx, my], [mx, 0], [0, my]];
+      const ok = tries.find(([ax, ay]) => {
+        return (ax || ay) && walkable(w.x + ax, w.y + ay);
+      });
+      if (!ok) {
+        w.target = null;
+        setWalking(false, now);
+        return;
+      }
+      ...
+      place(w.x + ok[0], w.y + ok[1]);
+      setWalking(true, now);
+    }
+  </script>
+  <ul>
+    <li><strong>Dividing by <code>len</code></strong> makes the direction one unit long, so walking diagonally (W and D together) isn't faster than walking straight.</li>
+    <li><strong><code>/ aspect</code></strong>: the stage is wider than it is tall, so 1% across is longer than 1% down. <code>aspect</code> (768 / 1376) corrects for that, so the player walks at the same speed in every direction on screen.</li>
+    <li><strong>Three tries</strong>: the whole move, then just the sideways part, then just the up-and-down part. Walk diagonally into the counter and the first try is blocked, but one of the others isn't, so you <em>slide</em> along the counter instead of sticking to it.</li>
+  </ul>
+  <p>
+    <code>step</code> is called from a <code>requestAnimationFrame</code>
+    loop with <code>dt</code> capped at 0.05 seconds, the same
+    "delta time" idea as the arcade's canvas games.
+  </p>
+
+  <h2>What does Q use?</h2>
+  <script type="text/plain" data-file="js/analog/world.js">
+    // The nearest usable thing within reach, if any. Urgent things (a
+    // customer waiting to order) win over closer everyday ones. `urgent` may
+    // be true (100) or a number: a higher number wins over lower ones.
+    function nearest() {
+      let best = null;
+      let bestD = Infinity;
+      w.things.forEach((t) => {
+        if (t.when && !t.when()) {
+          return;
+        }
+        const p = t.el ? spot(t.el) : t;
+        const urgent = typeof t.urgent === "function" ? t.urgent() : t.urgent;
+        const boost = urgent === true ? 100 : Number(urgent) || 0;
+        const d = dist(w.x, w.y, p.x, p.y) - boost;
+        if (d <= (t.r || 11) - boost && d < bestD) {
+          best = t;
+          bestD = d;
+        }
+      });
+      return best;
+    }
+  </script>
+  <p>
+    Every usable thing (a customer, the stove, a door) is registered with
+    <code>AA.world.add({ label, use, r, urgent, when })</code>. Each frame,
+    the nearest one in reach gets the floating "Q" prompt. The
+    <code>boost</code> is a neat trick: taking 100 off an urgent thing's
+    distance makes it win against anything ordinary, while subtracting the
+    same boost from the reach (<code>(t.r || 11) - boost</code>) means it
+    still has to be genuinely within reach.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>A ray from a point heading right crosses the polygon's edges 3 times. Where is the point?</p>
+      <ul>
+        <li data-right>Inside.</li>
+        <li>Outside.</li>
+        <li>On an edge.</li>
+      </ul>
+      <p class="why">Each crossing flips inside and outside, and an odd count means inside.</p>
+    </div>
+    <div class="q">
+      <p>Why does <code>step</code> try <code>[mx, 0]</code> and <code>[0, my]</code> after the full move?</p>
+      <ul>
+        <li>To make the player move faster.</li>
+        <li data-right>So a blocked diagonal move slides along the wall instead of stopping dead.</li>
+        <li>To check for doors.</li>
+      </ul>
+      <p class="why">One of the two halves of the move is usually still free.</p>
+    </div>
+    <div class="q">
+      <p>A waiting customer is <code>urgent: true</code> and 9 away; the stove is 3 away. Both have a reach of 11. What gets the Q prompt?</p>
+      <ul>
+        <li>The stove, because it's closer.</li>
+        <li data-right>The customer: 9 - 100 is far smaller than 3.</li>
+        <li>Neither: urgent things are out of reach.</li>
+      </ul>
+      <p class="why">The boost makes urgent things win, and the reach is reduced by the same boost so they must still be within 11.</p>
+    </div>
+  </div>
+  <p>
+    Next, a lab: steer a robot lawnmower round a flowerbed.
+  </p>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="analog-paths">
+  <p>
+    You steer yourself, but customers, staff and shoppers walk by
+    themselves: from the door to the counter, from the counter to a seat.
+    They mustn't walk through the tables. <code>nav.js</code> finds them a
+    way round.
+  </p>
+  <script type="text/plain" data-file="js/analog/nav.js">
+    // Waypoints from (ax, ay) to (bx, by) that keep `scene.clearance` away
+    // from every block. scene: { floor, blocks, clearance?, nav? }, where
+    // `nav` lists extra aisle points the path may use. If no such path
+    // exists it tries again hugging the furniture, then gives up and goes
+    // straight.
+    function route(scene, ax, ay, bx, by) {
+      const a = [ax, ay];
+      const b = [bx, by];
+      const clearance = scene.clearance || 0;
+      if (open(scene, a, b, clearance)) {
+        return [b];
+      }
+      const path = search(scene, a, b, clearance) ||
+        (clearance ? search(scene, a, b, 0) : null);
+      return path || [b];
+    }
+  </script>
+  <p>
+    Read <code>route</code> as three plans, best first:
+  </p>
+  <ol>
+    <li>If a straight line is clear, just walk it.</li>
+    <li>Otherwise search for a path that keeps a polite gap (the <code>clearance</code>) from the furniture. If even that fails, search again with no gap.</li>
+    <li>If nothing works at all, walk straight anyway. A customer clipping a chair is better than a customer frozen in the doorway.</li>
+  </ol>
+  <p>
+    A route is a list of <strong>waypoints</strong>. The walker heads for
+    each in turn in a straight line.
+  </p>
+
+  <h2>Which waypoints?</h2>
+  <p>
+    Here's a lovely fact about shortest paths round obstacles: they only
+    ever bend at the obstacles' corners. A taut string pulled round a
+    table touches its corners and nothing else. So the candidate
+    waypoints are the furniture's corners, pushed outwards a little so a
+    walker passes beside them rather than over them:
+  </p>
+  <script type="text/plain" data-file="js/analog/nav.js">
+    // The outward corners of a polygon, pushed out so they sit `off` away
+    // from both walls that meet there. Inward (reflex) corners are skipped:
+    // no shortest path bends round them. ...
+    function corners(poly, off, inner) {
+      ...
+    }
+  </script>
+
+  <h2>Dijkstra over a visibility graph</h2>
+  <script type="text/plain" data-file="js/analog/nav.js">
+    // Shortest path over the visibility graph of the waypoints.
+    function search(scene, a, b, clearance) {
+      ...
+      const nodes = [a, b].concat(spots.filter((p) => { ... }));
+      ...
+      best[0] = 0;
+      for (;;) {
+        let u = -1;
+        best.forEach((d, i) => {
+          if (!done[i] && d < Infinity && (u < 0 || d < best[u])) {
+            u = i;
+          }
+        });
+        if (u < 0 || u === 1) {
+          break;
+        }
+        done[u] = true;
+        nodes.forEach((q, v) => {
+          if (done[v] || !open(scene, nodes[u], q, clearance, near[u], near[v])) {
+            return;
+          }
+          const d = best[u] + dist(nodes[u][0], nodes[u][1], q[0], q[1]);
+          if (d < best[v]) {
+            best[v] = d;
+            from[v] = u;
+          }
+        });
+      }
+      if (from[1] < 0) {
+        return null;
+      }
+      const path = [];
+      for (let i = 1; i > 0; i = from[i]) {
+        path.unshift(nodes[i]);
+      }
+      return path;
+    }
+  </script>
+  <p>
+    The <strong>nodes</strong> are the start (index 0), the goal (index 1)
+    and every usable corner. Two nodes are joined if a walker can go
+    straight between them: that's what <code>open</code> checks, using the
+    same polygon maths as the last lesson. The joined nodes form a
+    <strong>visibility graph</strong>. Then this is
+    <strong>Dijkstra's algorithm</strong>:
+  </p>
+  <ol>
+    <li><code>best[i]</code> is the shortest distance found so far from the start to node <code>i</code>. It starts at <code>Infinity</code> for all but the start.</li>
+    <li>Pick the unfinished node with the smallest <code>best</code>. Its distance can't get any shorter, so mark it <code>done</code>.</li>
+    <li>For every node it can see, check whether going <em>through</em> it is shorter. If so, update <code>best</code> and remember where we came <code>from</code>.</li>
+    <li>Stop when the goal (index 1) is picked, or nothing reachable is left.</li>
+    <li>Follow <code>from</code> backwards from the goal to rebuild the path, using <code>unshift</code> so it comes out in walking order.</li>
+  </ol>
+  <p>
+    This simple version scans every node to find the smallest each time.
+    With a few dozen corners in a room that's plenty fast; a game with
+    thousands of nodes would use a priority queue instead.
+  </p>
+
+  <div class="tip">
+    <strong>Pure geometry, no page.</strong> <code>nav.js</code> says at
+    the top that it has "no DOM, so node tests can load it". Path finding
+    is fiddly to get right, so having tests that check a customer never
+    walks through a table is worth a great deal.
+  </div>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Why are furniture corners the candidate waypoints?</p>
+      <ul>
+        <li>Corners are easy to store.</li>
+        <li data-right>Shortest paths round obstacles only bend at their corners.</li>
+        <li>Customers like walking past corners.</li>
+      </ul>
+      <p class="why">Like a taut string round a table, the best path touches corners and goes straight between them.</p>
+    </div>
+    <div class="q">
+      <p>In <code>search</code>, what does <code>from[v] = u</code> record?</p>
+      <ul>
+        <li>That node <code>v</code> is finished.</li>
+        <li data-right>That the best way found to <code>v</code> comes from <code>u</code>, so the path can be rebuilt backwards.</li>
+        <li>The distance from <code>u</code> to <code>v</code>.</li>
+      </ul>
+      <p class="why">Following <code>from</code> back from the goal gives the route.</p>
+    </div>
+    <div class="q">
+      <p>What does <code>route</code> do if no path exists, even hugging the furniture?</p>
+      <ul>
+        <li>Throws an error.</li>
+        <li>Leaves the walker where they are.</li>
+        <li data-right>Returns <code>[b]</code>: walk straight to the goal.</li>
+      </ul>
+      <p class="why">A last resort that keeps the game moving.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="analog-scenes">
+  <p>
+    Most of Analog Appétit's story is written as <code>async</code>
+    functions that <code>await</code> one thing after another: walk to the
+    counter, say a line, wait for a choice, wait two seconds. That reads
+    beautifully. But what if the player opens the travel menu and goes to
+    the grocery halfway through? The café's script would still be
+    waiting, and when its timer fired it would carry on, talking and
+    walking in the wrong room.
+  </p>
+
+  <h2>Every promise belongs to a scene</h2>
+  <script type="text/plain" data-file="js/analog/ui.js">
+    // Scene lifetime ---------------------------------------------------------
+    // Every wait, walk, line of dialogue and choice belongs to the scene it
+    // started in. When the scene ends, whatever is still pending rejects with
+    // a SceneEnded error, so a scene's script stops where it stood instead of
+    // carrying on into the next scene (and its listeners are removed).
+
+    class SceneEnded extends Error {
+      constructor() {
+        super("The scene ended.");
+        this.sceneEnded = true;
+      }
+    }
+
+    function ended(err) {
+      return Boolean(err && err.sceneEnded);
+    }
+
+    function newScene() {
+      return { alive: true, ends: new Set() };
+    }
+
+    let current = newScene();
+  </script>
+  <p>
+    A scene is a tiny object: is it still <code>alive</code>, and a set
+    of <code>ends</code>, functions to run when it finishes.
+  </p>
+
+  <h2>A promise that can be cancelled</h2>
+  <script type="text/plain" data-file="js/analog/ui.js">
+    // A promise tied to the current scene. `setup(resolve, reject)` starts the
+    // work and returns an undo function; if the scene ends first, undo runs
+    // and the promise rejects with SceneEnded.
+    function scoped(setup, sc) {
+      const scene = sc || current;
+      return new Promise((resolve, reject) => {
+        if (!scene.alive) {
+          reject(new SceneEnded());
+          return;
+        }
+        let undo = null;
+        const end = () => {
+          if (undo) {
+            undo();
+          }
+          reject(new SceneEnded());
+        };
+        scene.ends.add(end);
+        const settle = (fn) => {
+          return (value) => {
+            scene.ends.delete(end);
+            fn(value);
+          };
+        };
+        undo = setup(settle(resolve), settle(reject));
+      });
+    }
+
+    function wait(ms, sc) {
+      return scoped((resolve) => {
+        const t = setTimeout(resolve, ms);
+        return () => {
+          clearTimeout(t);
+        };
+      }, sc);
+    }
+  </script>
+  <p>
+    This is the heart of it. Step by step:
+  </p>
+  <ol>
+    <li><code>setup</code> starts the real work (a timer, a click listener) and returns an <strong>undo</strong> function that stops it.</li>
+    <li>An <code>end</code> function is added to the scene's <code>ends</code>. If the scene finishes first, it undoes the work and rejects the promise.</li>
+    <li>If the work finishes first, <code>settle</code> takes <code>end</code> back out of the set before resolving, so a later scene change doesn't try to undo something already done.</li>
+  </ol>
+  <p>
+    <code>wait</code> is the simplest user: a timeout, undone by
+    <code>clearTimeout</code>.
+  </p>
+
+  <h2>Ending a scene</h2>
+  <script type="text/plain" data-file="js/analog/ui.js">
+    function setScene(bg, cls) {
+      const old = current;
+      current = newScene();
+      old.alive = false;
+      old.ends.forEach((fn) => {
+        fn();
+      });
+      if (AA.world) {
+        AA.world.stop();
+      }
+      ...
+      stage().querySelector(".actors").innerHTML = "";
+      stage().querySelector(".layer").innerHTML = "";
+      closeModal();
+      hideDialogue();
+      ...
+    }
+  </script>
+  <p>
+    Every scene starts with <code>setScene</code>. It swaps in a fresh
+    scene and runs every pending <code>end</code> of the old one. Every
+    timer, walk and dialogue line from the old room is undone at once,
+    and every <code>await</code> waiting on them throws a
+    <code>SceneEnded</code>. The old script stops dead, exactly where it
+    stood.
+  </p>
+
+  <h2>Dialogue is a promise too</h2>
+  <script type="text/plain" data-file="js/analog/ui.js">
+    // Types one line out. A click finishes the line, the next click moves on.
+    function typeLine(line) {
+      return scoped((resolve) => {
+        const b = showBox(line.who, line.face);
+        ...
+        const timer = setInterval(() => { ... }, 22);
+        ...
+        function detach() {
+          clearInterval(timer);
+          b.removeEventListener("click", advance);
+          document.removeEventListener("keydown", advance);
+        }
+        b.addEventListener("click", advance);
+        document.addEventListener("keydown", advance);
+        return detach;
+      });
+    }
+
+    async function say(lines) {
+      for (const line of lines) {
+        // Lines must play one after another.
+        // eslint-disable-next-line no-await-in-loop
+        await typeLine(line);
+      }
+      ...
+    }
+  </script>
+  <p>
+    A line of dialogue resolves when the player clicks past it, and its
+    undo (<code>detach</code>) removes the typing timer and both
+    listeners. That's what makes scripts like Victoria's
+    <code>await ui().say([...])</code> safe to leave at any moment.
+  </p>
+
+  <h2>Cut off is not an error</h2>
+  <script type="text/plain" data-file="js/analog/ui.js">
+    // Scripts that were cut off by a scene change are not errors.
+    window.addEventListener("unhandledrejection", (ev) => {
+      if (ended(ev.reason)) {
+        ev.preventDefault();
+      }
+    });
+  </script>
+  <p>
+    A script that's stopped this way has nobody to catch its
+    <code>SceneEnded</code>. Rather than wrap every script in
+    <code>try</code>/<code>catch</code>, one listener quietly swallows
+    exactly those rejections, and lets every real error through.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>What happens to <code>await ui().wait(2000)</code> if the player travels away after half a second?</p>
+      <ul>
+        <li>It resolves after the full 2 seconds anyway.</li>
+        <li data-right>Its timer is cleared and the <code>await</code> throws a <code>SceneEnded</code>, stopping the script.</li>
+        <li>It resolves straight away.</li>
+      </ul>
+      <p class="why"><code>setScene</code> runs the old scene's <code>ends</code>, which undo and reject.</p>
+    </div>
+    <div class="q">
+      <p>Why does <code>settle</code> delete <code>end</code> from the scene's set?</p>
+      <ul>
+        <li>To save memory only.</li>
+        <li data-right>So a promise that has already finished isn't undone or rejected later when the scene ends.</li>
+        <li>So the promise can resolve twice.</li>
+      </ul>
+      <p class="why">Once the work is done, the scene no longer needs to know about it.</p>
+    </div>
+    <div class="q">
+      <p>What does the <code>unhandledrejection</code> listener do?</p>
+      <ul>
+        <li>Hides every error in the game.</li>
+        <li>Restarts the scene.</li>
+        <li data-right>Silences only <code>SceneEnded</code> rejections, which are expected, and lets real errors show.</li>
+      </ul>
+      <p class="why"><code>ended(ev.reason)</code> picks out the expected ones.</p>
+    </div>
+  </div>
+  <p>
+    Next, a lab: build the same scene lifetime for a museum audio guide.
+  </p>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="analog-service">
+  <p>
+    Open the café and it gets busy fast: customers queue at the counter,
+    sit down, wait for their drinks and lose patience. You, and later
+    your staff, all work the same kitchen at once. The rules for this are
+    in <code>servicerules.js</code>, and they all work on one object in
+    the save: <code>s.kitchen</code>.
+  </p>
+
+  <h2>The whole kitchen in one object</h2>
+  <script type="text/plain" data-file="js/analog/servicerules.js">
+    function newKitchen() {
+      return {
+        chef: null, chefCup: null, counter: null, cup: null, next: 1, orders: [], pass: [], prep: null, stove: null,
+        tray: null
+      };
+    }
+  </script>
+  <p>
+    Each field is a place a drink can be: <code>prep</code> (ingredients
+    in your hands), <code>stove</code> (the pot on the stove),
+    <code>cup</code> (a poured drink in your hand), <code>pass</code> (cups
+    waiting on the serving counter), <code>tray</code> (a cup the
+    waitress is carrying), and so on. <code>orders</code> lists the
+    seated customers still waiting, and <code>next</code> hands out order
+    numbers. Every drink on its way remembers its <code>recipe</code> and
+    the <code>order</code> it's for.
+  </p>
+  <p>
+    Because it's all one plain object, the question "what's going on in
+    the kitchen?" always has exactly one answer, and the order tickets in
+    the corner of the screen are just drawn from it.
+  </p>
+
+  <h2>Claims: never the same job twice</h2>
+  <p>
+    You and the cashier could both walk up to the same customer. Who
+    takes the order? Whoever <strong>claims</strong> it first:
+  </p>
+  <script type="text/plain" data-file="js/analog/servicerules.js">
+    // Claims the waiting customer for `by` ("player" or "cashier"). False
+    // if nobody is waiting or someone is already taking the order.
+    function claimCounter(s, by) {
+      const c = kitchen(s).counter;
+      if (!c || c.by) {
+        return false;
+      }
+      c.by = by;
+      return true;
+    }
+  </script>
+  <p>
+    The check and the claim happen together, in one function call, so
+    there's no moment where both could see "nobody's serving" and both
+    start. Whoever loses gets <code>false</code> and does something else.
+    The same idea runs through the kitchen: a cup the waitress is walking
+    over for is marked <code>claim: "waitress"</code>, so nobody else
+    takes it.
+  </p>
+
+  <h2>Patience, counted only while playing</h2>
+  <script type="text/plain" data-file="js/analog/servicerules.js">
+    // Waiting time passes for every open order. Customers out of patience
+    // leave; returns their orders.
+    function tickOrders(s, ms) {
+      const k = kitchen(s);
+      const gone = k.orders.filter((o) => {
+        o.waited += ms;
+        return o.waited >= o.limit;
+      });
+      gone.forEach((o) => {
+        dropOrder(s, o.id);
+      });
+      return gone;
+    }
+
+    // A hand-made cup's score: 1 if served at once, falling as the customer
+    // waits, and never quite 0 for a drink that arrives.
+    function cupScore(order) {
+      return Math.max(0.05, 1 - order.waited / order.limit);
+    }
+  </script>
+  <script type="text/plain" data-file="js/analog/service.js">
+    const timer = setInterval(() => {
+      if (!AA.world.paused()) {
+        R().tickOrders(AA.state, 250).forEach((o) => {
+          const entry = d.seated.get(o.id);
+          if (entry) {
+            entry.resolve("gone");
+          }
+        });
+      }
+      draw();
+    }, 250);
+  </script>
+  <p>
+    Every quarter of a second the scene hands the rules 250 ms of waiting,
+    but <em>only</em> when the game isn't paused (by dialogue, a menu or
+    a maths question). Each order adds up its own <code>waited</code>
+    time, rather than comparing clock times, so a pause really does stop
+    the customer's clock. A cup's score falls in a straight line from 1
+    to almost 0 as <code>waited</code> approaches <code>limit</code>,
+    and that score feeds <code>settle</code> from the rules lesson.
+  </p>
+
+  <h2>Nothing goes to waste</h2>
+  <script type="text/plain" data-file="js/analog/servicerules.js">
+    // Customers who leave (out of patience, or the café closed). Their
+    // drinks stay where they are, for whoever orders the same next.
+    function dropOrder(s, orderId) {
+      const k = kitchen(s);
+      k.orders = k.orders.filter((o) => {
+        return o.id !== orderId;
+      });
+      holders(k).forEach((it) => {
+        if (it.order === orderId) {
+          it.order = null;
+        }
+      });
+      reassign(k);
+      rk.walkOut(s);
+    }
+  </script>
+  <p>
+    If a customer storms out while their tea is steeping, the tea
+    isn't thrown away. Its <code>order</code> becomes <code>null</code>
+    (an orphan), and <code>reassign</code> hands every orphan to the
+    oldest open order for the same drink. A kind rule for the player,
+    and only a few lines once all the drinks live in one object.
+  </p>
+
+  <h2>Timers as "ready at" times</h2>
+  <script type="text/plain" data-file="js/analog/tearules.js">
+    // The stove's timers run out by themselves.
+    function tick(s, now) {
+      const st = kitchen(s).stove;
+      if (!st) {
+        return;
+      }
+      if (st.phase === "boiling" && now >= st.until) {
+        st.phase = "boiled";
+        st.done.push("boil");
+      }
+      if (st.phase === "brewing" && now >= st.until) {
+        st.phase = "ready";
+        st.done.push("brew");
+      }
+    }
+  </script>
+  <p>
+    The stove doesn't count down. When water goes on, the rule stores
+    <code>until</code>: the moment it will be done. Anything that wants to
+    know asks <code>tick(s, now)</code> first, which moves the phase on
+    if that moment has passed. No interval has to be running, and the
+    sign over the stove can show the seconds left as
+    <code>until - now</code>.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Why does <code>claimCounter</code> check and set <code>c.by</code> in the same call?</p>
+      <ul>
+        <li data-right>So two workers can never both take the same customer's order.</li>
+        <li>To make the cashier faster than the player.</li>
+        <li>Because the counter can only hold one customer.</li>
+      </ul>
+      <p class="why">A claim that checks and marks in one step can only be won once.</p>
+    </div>
+    <div class="q">
+      <p>The dialogue box is open for 10 seconds while a customer waits. How much does their <code>waited</code> grow?</p>
+      <ul>
+        <li>10,000 ms.</li>
+        <li data-right>Nothing: <code>tickOrders</code> isn't called while the game is paused.</li>
+        <li>250 ms.</li>
+      </ul>
+      <p class="why">Patience only counts play time.</p>
+    </div>
+    <div class="q">
+      <p>A customer leaves while their chai simmers. What happens to the chai?</p>
+      <ul>
+        <li>It's binned.</li>
+        <li>It's served to them anyway.</li>
+        <li data-right>It goes to the oldest open order for chai, if there is one.</li>
+      </ul>
+      <p class="why"><code>dropOrder</code> makes it an orphan and <code>reassign</code> finds it a new customer.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="analog-kitchens">
+  <p>
+    The tea shop grinds, boils and steeps. The donut shop mixes, fries
+    and glazes. The sandwich shop builds along a counter, and the pizza
+    shop has an oven. Yet orders, patience, the pass, the waitress and
+    the cashier work the same in all of them. How is one shared service
+    system joined to four very different kitchens?
+  </p>
+
+  <h2>A seam</h2>
+  <p>
+    <code>servicerules.js</code> defines a <strong>seam</strong>: a list
+    of things every kitchen must be able to answer, and a way for a
+    kitchen to plug itself in.
+  </p>
+  <script type="text/plain" data-file="js/analog/servicerules.js">
+    // The kitchen seam -----------------------------------------------------
+    // Each district's kitchen (tearules.js, donutrules.js, sandwichrules.js,
+    // pizzarules.js, finerules.js) registers itself with addKitchen under its
+    // AA.data `kitchenKind`, and every kitchen rule above hands its station
+    // work to the kitchen of the shop's data. `make(rk)` is given every rule
+    // and shared helper (see rules.js) and returns the kitchen:
+    // - `flow(r, recipeId)`, `action(s, station, now)`, `use(s, a, now, rng)`,
+    //   `chefNext(s, now)`, `chefDo(s, want, now, rng)` and
+    //   `holdMs(s, act, by)`: the stations, as above;
+    // ...
+    // - and, where it differs from `base` below: `autoItem`, `remake`,
+    //   `tick`, `warnFor`, `canOpen`, `canServe`, `instant`, `unfinished`;
+    // ...
+
+    const kitchens = {};
+
+    const base = {
+      ...
+      canOpen: () => {
+        return true;
+      },
+      ...
+      tick: () => {
+        return null;
+      },
+      ...
+    };
+
+    // The kitchen of the shop a rule is working on.
+    function kitchenOf() {
+      return kitchens[D().kitchenKind];
+    }
+
+    function addKitchen(kind, make, aliases) {
+      const k = Object.assign({}, base, make(rk));
+      ...
+      kitchens[kind] = k;
+      ...
+    }
+  </script>
+  <ul>
+    <li><strong><code>kitchens</code></strong> is a registry, keyed by kind: <code>"tea"</code>, <code>"donut"</code> and so on.</li>
+    <li><strong><code>base</code></strong> holds sensible defaults. A kitchen with nothing that runs by itself doesn't have to write a <code>tick</code>; it gets the base one that does nothing.</li>
+    <li><strong><code>Object.assign({}, base, make(rk))</code></strong> starts from the defaults and lets the kitchen's own functions replace any of them.</li>
+    <li><strong><code>kitchenOf()</code></strong> picks the right kitchen from the current district's data, so the shared rules just call <code>kitchenOf().flow(...)</code> without knowing which shop they're in.</li>
+  </ul>
+
+  <h2>A kitchen plugs itself in</h2>
+  <script type="text/plain" data-file="js/analog/tearules.js">
+    AA.rules.addKitchen("tea", (h) => {
+      const {
+        D, cookMs, cookable, drinkName, hired, kitchen, nextOf, orderById, owns, pantryAction, perk, secs, stoveNow,
+        useIngredients, uses
+      } = h;
+
+      ...
+
+      // The stations a drink visits: the pantry, the grinding table for a
+      // "grind" job (named after the recipe's grinding step), then the stove
+      // to boil the water (a "boil" job), steep and pour.
+      function flow(r, recipeId) {
+        const out = [{ id: "gather", label: "Gather ingredients", station: "pantry" }];
+        if (r.tools.includes("grind")) {
+          const word = r.steps.find((st) => {
+            return grindWords.test(st);
+          });
+          out.push({ id: "grind", label: word || "Grind", station: "grind" });
+        }
+        if (r.tools.includes("boil")) {
+          out.push({ id: "boil", label: "Boil water", station: "stove" });
+        }
+        out.push({ id: "brew", label: brewWord(recipeId), station: "stove" });
+        out.push({ id: "pour", label: "Pour", station: "stove" });
+        return out;
+      }
+      ...
+    });
+  </script>
+  <p>
+    The tea kitchen is a function that receives the shared helpers
+    (<code>h</code>) and returns its own parts. Its <code>flow</code>
+    turns a recipe from the data into the list of stations to visit:
+    Masala Chai, which needs grinding and boiling, becomes gather, grind
+    (labelled "Grind spices", read from the recipe's own steps), boil,
+    simmer, pour. Chamomile, which needs no grinding, skips the grinding
+    table. The order tickets, the glowing "next station" and the chef's
+    walk all follow this list.
+  </p>
+  <p>
+    Notice which way the dependencies point. The service rules never
+    mention tea or donuts; each kitchen file knows about the service
+    rules. That's what makes a fifth kitchen a new file rather than an
+    edit to the old ones.
+  </p>
+
+  <div class="tip">
+    <strong>Plug-ins in everyday code.</strong> The same shape (a
+    registry, defaults, <code>Object.assign</code>, and a lookup by kind)
+    turns up in payment systems with several providers, editors with
+    several file formats, and games with several enemy types. Whenever
+    you catch yourself writing <code>if (kind === "tea") ... else if
+    (kind === "donut") ...</code> in many places, a seam like this is
+    worth considering.
+  </div>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>The sandwich kitchen doesn't define <code>canOpen</code>. What happens when the rules call <code>kitchenOf().canOpen(s)</code> there?</p>
+      <ul>
+        <li>It throws, because the function is missing.</li>
+        <li data-right>It uses the default from <code>base</code>, which returns <code>true</code>.</li>
+        <li>It uses the tea kitchen's version.</li>
+      </ul>
+      <p class="why"><code>Object.assign({}, base, ...)</code> fills anything a kitchen leaves out.</p>
+    </div>
+    <div class="q">
+      <p>How do the shared service rules find the right kitchen?</p>
+      <ul>
+        <li>They check <code>if (district === "tea")</code>.</li>
+        <li data-right><code>kitchenOf()</code> looks it up by the current data's <code>kitchenKind</code>.</li>
+        <li>Each kitchen replaces <code>servicerules.js</code>.</li>
+      </ul>
+      <p class="why">A lookup by kind replaces a chain of <code>if</code>s.</p>
+    </div>
+    <div class="q">
+      <p>What does the tea kitchen's <code>flow</code> give for a recipe whose tools are <code>["boil"]</code>?</p>
+      <ul>
+        <li>Gather, grind, boil, brew, pour.</li>
+        <li data-right>Gather, boil, brew, pour.</li>
+        <li>Boil, pour.</li>
+      </ul>
+      <p class="why">The grinding station is added only when the recipe needs the "grind" job.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="analog-staff">
+  <p>
+    Once you catch up with the robots, Victoria lets you hire a
+    waitress, then a cashier, then a chef. Each applicant brings
+    different strengths and weaknesses, and how loyal they stay depends
+    on how you treat them.
+  </p>
+
+  <h2>Applicants are data with perks</h2>
+  <script type="text/plain" data-file="js/analog/data.js">
+    cashier: {
+      ...
+      title: "Cashier",
+      candidates: [
+        { id: "c2", wage: 4, perks: { sale: 1 }, work: { delay: 1200, speed: 14 },
+          strength: "Quick at the till and upsells every order: +$1 on each sale.", ... },
+        { id: "c4", wage: 2, perks: { slip: 0.35 }, work: { delay: 3500, speed: 12 },
+          strength: "Cheap, but slow to take orders and loses count: about 1 sale in 3 comes up $1 short.", ... },
+        { id: "c10", wage: 4, perks: { rep: 1, tip: 1 }, work: { delay: 1800, speed: 14 },
+          strength: "Chats with everyone: +$1 tip and +1 reputation per happy customer.", ... }
+      ]
+    },
+  </script>
+  <p>
+    A <strong>perk</strong> is a named number: <code>sale: 1</code> adds
+    a dollar to each sale, <code>patience: 1.5</code> makes customers wait
+    half as long again. The rules never say "if the cashier is Marco".
+    They ask for a perk by name, like <code>rk.perk(s, "tip", 0)</code>
+    in <code>settle</code>.
+  </p>
+
+  <h2>How perks combine</h2>
+  <p>
+    Two workers might bring the same perk. Should two tip bonuses add?
+    Should two patience boosts multiply? The answer is data too:
+  </p>
+  <script type="text/plain" data-file="js/analog/data.js">
+    const perkModes = {
+      drop: "add", extraCheese: "add", forget: "add", grinds: "one", guests: "add", hotWater: "one", patience: "multiply",
+      premium: "one", rep: "add", sale: "add", slip: "add", stationTime: "one", time: "multiply", tip: "add", wrongCheese: "add"
+    };
+  </script>
+  <script type="text/plain" data-file="js/analog/staffrules.js">
+    const combine = {
+      add: (a, b) => {
+        return a + b;
+      },
+      multiply: (a, b) => {
+        return a * b;
+      },
+      one: (a, b) => {
+        return b;
+      }
+    };
+
+    // A perk from whoever is at work today, or `fallback` if nobody brings
+    // it (a worker on their day off brings nothing). ...
+    function perk(s, name, fallback) {
+      const join = combine[D().perkModes[name]] || combine.one;
+      let out = fallback;
+      Object.keys(s.staff).forEach((r) => {
+        if (!hired(s, r)) {
+          return;
+        }
+        const c = candidate(r, s.staff[r]);
+        const v = c ? c.perks[name] : undefined;
+        if (v === undefined) {
+          return;
+        }
+        out = join(out, v);
+      });
+      return out;
+    }
+  </script>
+  <p>
+    <code>combine</code> is a little table of functions, and
+    <code>perk</code> picks one by the perk's mode. Then it's a fold:
+    start from the <code>fallback</code> and combine in each worker's
+    value. The fallback is chosen to suit the mode: callers ask for
+    <code>perk(s, "tip", 0)</code> (adding to 0 changes nothing) and
+    <code>perk(s, "patience", 1)</code> (multiplying by 1 changes
+    nothing). With nobody bringing the perk, you get the fallback back.
+  </p>
+  <p>
+    <code>hired</code> means "on the payroll <em>and</em> not on their
+    day off", while <code>employed</code> means just "on the payroll".
+    Two words, two meanings, used carefully: a worker on a day off brings
+    no perks but is still paid.
+  </p>
+
+  <h2>Closing time</h2>
+  <script type="text/plain" data-file="js/analog/rules.js">
+    // Closing time: the rival grows, staff are paid from the till (what can't
+    // be paid is simply lost), a new day starts and loyalty moves on (see
+    // loyaltyDay: decay, grievances, anyone who quits).
+    function closeDay(s, rng) {
+      const rival = rivalGainToday(s, rng);
+      const rivalGain = rival.gain;
+      s.rivalRep += rivalGain;
+      s.openingGuests = 0;
+      ...
+      const owed = rk.wages(s);
+      const paid = Math.min(owed, s.money);
+      s.money -= paid;
+      s.day += 1;
+      const loyalty = rk.loyaltyDay(s, rng);
+      return { loyalty, matched: rival.matched, owed, paid, rivalGain };
+    }
+  </script>
+  <p>
+    One rule moves the whole world on a day, in a fixed order, and
+    reports everything for the closing summary. <code>Math.min(owed,
+    s.money)</code> pays what it can, so money never goes below zero.
+  </p>
+  <p>
+    The robots' growth is worth a look too:
+  </p>
+  <script type="text/plain" data-file="js/analog/rules.js">
+    // What Circuit Café gains overnight: one less than a perfect day earns
+    // (every base customer delighted, 3 each, no bonuses). Only complete
+    // satisfaction closes the gap; extra guests and bonuses widen the lead.
+    function rivalGrowth(s) {
+      const guests = s.openingGuests || baseCustomers(s);
+      return Math.max(D().rival.growth, guests * 3 - 1 + (D().rival.extra || 0));
+    }
+  </script>
+  <p>
+    That's game design written as one line of maths: the rival always
+    grows by just under what a perfect day would earn you, so you only
+    gain ground by being excellent, or by earning bonuses on top.
+  </p>
+
+  <h2>Loyalty wears down</h2>
+  <script type="text/plain" data-file="js/analog/staffrules.js">
+    // Loyalty lost at a closing they worked.
+    function decayFor(s, roleId) {
+      const l = loyaltyOf(s, roleId);
+      const base = Math.max(LY().minDecay, LY().decay - l.raises * LY().raiseCut);
+      return base + (l.worked > LY().tiredAfter ? LY().tiredDecay : 0);
+    }
+  </script>
+  <p>
+    Every closing a worker works, their loyalty drops a little: less for
+    each raise they've had, more if they've worked too many days in a row.
+    At zero they quit. A bonus, a raise or a day off tops it up. Each
+    number (<code>decay</code>, <code>raiseCut</code>,
+    <code>tiredAfter</code>) lives in <code>AA.data.loyalty</code>, so
+    balancing the game means changing data, not code.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>The waitress brings <code>patience: 1.5</code> and the chef brings <code>patience: 1.2</code>. What is <code>perk(s, "patience", 1)</code>?</p>
+      <ul>
+        <li>2.7</li>
+        <li data-right>1.8</li>
+        <li>1.2</li>
+      </ul>
+      <p class="why">Patience is a "multiply" perk: 1 × 1.5 × 1.2 = 1.8.</p>
+    </div>
+    <div class="q">
+      <p>Why does <code>settle</code> ask for <code>perk(s, "tip", 0)</code> with a fallback of 0?</p>
+      <ul>
+        <li>Because tips can't be negative.</li>
+        <li data-right>With no worker bringing it, adding 0 leaves the tip unchanged.</li>
+        <li>0 means "use the default tip".</li>
+      </ul>
+      <p class="why">The fallback is the "do nothing" value for that perk's mode.</p>
+    </div>
+    <div class="q">
+      <p>The till holds $5 at closing and the staff are owed $12. What does <code>closeDay</code> do?</p>
+      <ul>
+        <li>Leaves the money at -$7.</li>
+        <li>Pays nothing.</li>
+        <li data-right>Pays $5, leaving $0; the rest is simply lost.</li>
+      </ul>
+      <p class="why"><code>Math.min(owed, s.money)</code> pays what it can.</p>
+    </div>
+  </div>
+  <p>
+    Next, a lab: combine a pit crew's perks and close a race.
+  </p>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="analog-saves">
+  <p>
+    A game you play over weeks needs good saves. Analog Appétit keeps
+    three save slots for each player in the browser's
+    <code>localStorage</code>, and has to cope with saves made by much
+    older versions of the game.
+  </p>
+
+  <h2>One key per slot, per player</h2>
+  <script type="text/plain" data-file="js/analog/save.js">
+    // Each arcade login gets its own three slots.
+    function key(slot) {
+      const who = AA.saveScope ? AA.saveScope + ":" : "";
+      return `analogAppetit:${who}slot:${slot + 1}`;
+    }
+  </script>
+  <p>
+    Remember <code>AA.saveScope</code> from the bridge script? It's the
+    arcade login's name (or <code>"guest"</code>), so two pupils sharing a
+    computer never see each other's cafés. Keys like
+    <code>analogAppetit:guest:slot:1</code> are also easy to spot in the
+    browser's developer tools.
+  </p>
+
+  <h2>Writing and reading safely</h2>
+  <script type="text/plain" data-file="js/analog/save.js">
+    function read(slot) {
+      try {
+        const raw = JSON.parse(localStorage.getItem(key(slot)));
+        return raw && raw.version ? raw : null;
+      } catch (err) {
+        return null;
+      }
+    }
+
+    // Always the whole save, even when handed the donut district's view.
+    function write(slot, view) {
+      const state = AA.rules && AA.rules.rootOf ? AA.rules.rootOf(view) : view;
+      state.savedAt = Date.now();
+      try {
+        localStorage.setItem(key(slot), JSON.stringify(state));
+      } catch (err) {
+        return false;
+      }
+      if (AA.cloud) {
+        AA.cloud.push(slot);
+      }
+      return true;
+    }
+  </script>
+  <ul>
+    <li><strong><code>try</code>/<code>catch</code> on both</strong>: storage can be full, switched off or hold rubbish. A bad slot reads as empty instead of crashing the title screen, and a failed write returns <code>false</code> so the game can say "Could not save in this browser."</li>
+    <li><strong><code>raw.version</code></strong>: only something that looks like a save counts as one.</li>
+    <li><strong><code>rootOf(view)</code></strong>: the views lesson pays off. Whatever district you're in, the whole save is written.</li>
+    <li><strong><code>savedAt</code></strong>: a timestamp, shown in the slot list and used to decide which copy is newer when saves are synced between computers.</li>
+  </ul>
+
+  <h2>Deleting leaves a note</h2>
+  <script type="text/plain" data-file="js/analog/save.js">
+    // The slot keeps when it was deleted, so a synced copy from another
+    // computer can't bring the game back. read() treats it as empty.
+    function remove(slot) {
+      try {
+        localStorage.setItem(key(slot), JSON.stringify({ deletedAt: Date.now() }));
+      } catch (err) {
+        // Nothing to do: storage is unavailable.
+      }
+      ...
+    }
+  </script>
+  <p>
+    If deleting just removed the key, a copy synced from another computer
+    would look like a game this one had never seen, and it would come
+    back from the dead. Leaving a <strong>tombstone</strong> with the time
+    of the deletion lets the sync code see that the deletion is newer.
+    (On the free arcade, saves stay in your browser and nothing syncs,
+    but the slot code is the same.)
+  </p>
+
+  <h2>Bringing old saves up to date</h2>
+  <p>
+    Over its life the game gained a loan, levels, staff, loyalty,
+    automation and new districts. A save from before any of those must
+    still load. Every load runs <code>upgradeSave</code>:
+  </p>
+  <script type="text/plain" data-file="js/analog/rules.js">
+    function upgradeTea(state) {
+      if (typeof state.loan !== "number") {
+        state.loan = D().loan.start;
+      }
+      if (!state.level) {
+        state.level = 1;
+      }
+      if (!state.staff) {
+        state.staff = {};
+      }
+      ...
+      // Saves from before automation start with no drinks made.
+      if (!state.made) {
+        state.made = {};
+      }
+      ...
+      state.kitchen = null;
+      shops.forEach((key) => {
+        if (state[key]) {
+          migrateShop(state, key);
+        }
+      });
+      ...
+      return migrate(state);
+    }
+  </script>
+  <p>
+    Each step only fills in what's missing, so running it on an
+    up-to-date save changes nothing. That's called being
+    <strong>idempotent</strong>, and it's why the game can simply run it
+    on <em>every</em> load, with no version numbers to compare. Notice
+    <code>state.kitchen = null</code>: orders on the go never survive a
+    load, because those customers have gone home.
+  </p>
+  <script type="text/plain" data-file="js/analog/rules.js">
+    function migrateShop(s, key) {
+      const shop = s[key];
+      ...
+      const blank = AA.save.freshShop(key);
+      Object.keys(blank).forEach((k) => {
+        if (shop[k] === undefined) {
+          shop[k] = blank[k];
+        }
+      });
+      ...
+    }
+  </script>
+  <p>
+    For the newer shops there's an even neater trick: build a brand-new
+    shop with <code>freshShop</code>, and copy across any field the old
+    one lacks. Add a field to new shops, and old shops gain it
+    automatically.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Why does <code>remove</code> write <code>{ deletedAt }</code> instead of removing the key?</p>
+      <ul>
+        <li>Removing keys from <code>localStorage</code> isn't allowed.</li>
+        <li data-right>So a synced copy from another computer can't bring the deleted game back.</li>
+        <li>To keep the slot's name.</li>
+      </ul>
+      <p class="why">The tombstone records that, and when, the game was deleted.</p>
+    </div>
+    <div class="q">
+      <p>Why is it safe to run <code>upgradeSave</code> on every load?</p>
+      <ul>
+        <li>It checks the version number first.</li>
+        <li data-right>Each step only fills in what's missing, so an up-to-date save comes out unchanged.</li>
+        <li>It makes a backup first.</li>
+      </ul>
+      <p class="why">An idempotent upgrade can run any number of times.</p>
+    </div>
+    <div class="q">
+      <p>In the donut shop, <code>AA.game.save()</code> passes the donut view to <code>write</code>. What gets stored?</p>
+      <ul>
+        <li>Only the donut shop.</li>
+        <li data-right>The whole save, because <code>write</code> calls <code>rootOf</code> first.</li>
+        <li>Nothing: views can't be turned into JSON.</li>
+      </ul>
+      <p class="why"><code>rootOf</code> gets back to the full save behind any view.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="analog-clock">
+  <p>
+    In the classroom edition of the arcade, Analog Appétit asks a maths
+    question every so often while you play. The rule is "every 30 seconds
+    <em>of play</em>", and getting that word "play" right is the
+    interesting part. It's all in <code>math.js</code>.
+  </p>
+  <script type="text/plain" data-file="js/analog/math.js">
+    const everyMs = 30000;
+    // A throttled or sleeping tab can leave a long gap between ticks; that
+    // time wasn't play, so one tick never counts more than this.
+    const maxStepMs = 1000;
+    let left = everyMs;
+    let running = false;
+    let asking = false;
+    let last = 0;
+    let timer = null;
+
+    function tick() {
+      const t = performance.now();
+      const step = Math.min(t - last, maxStepMs);
+      last = t;
+      if (!running || asking || document.hidden || !AA.ask) {
+        return;
+      }
+      left -= step;
+      if (left <= 0) {
+        ask();
+      }
+    }
+  </script>
+  <p>
+    A <code>setInterval</code> calls <code>tick</code> four times a
+    second, and each tick takes the real time passed off
+    <code>left</code>. But not always:
+  </p>
+  <ul>
+    <li><strong>Not running</strong>: on the title screen the clock is stopped.</li>
+    <li><strong>Already asking</strong>: a question is up, so nothing counts down.</li>
+    <li><strong><code>document.hidden</code></strong>: the tab is in the background. You're not playing.</li>
+    <li><strong><code>Math.min(..., maxStepMs)</code></strong>: browsers slow timers right down in sleeping tabs. When the laptop lid opens again, the next tick might see a gap of an hour. Capping each step at a second means that hour counts as one second, not a hundred and twenty questions.</li>
+  </ul>
+  <p>
+    Note that <code>last</code> is updated <em>before</em> the early
+    return, so time spent hidden or asking is skipped over, not saved up.
+  </p>
+
+  <h2>Asking, and the whole shop waits</h2>
+  <script type="text/plain" data-file="js/analog/math.js">
+    async function ask() {
+      asking = true;
+      try {
+        await AA.ask({ inputDelay: 300, label: "Answer to keep your shop running!" });
+      } catch {
+        // The bank couldn't load (offline, say). Play on without questions
+        // until the next one is due.
+      }
+      asking = false;
+      left = everyMs;
+      last = performance.now();
+    }
+  </script>
+  <script type="text/plain" data-file="js/analog/world.js">
+    function paused() {
+      if (!w || w.locks > 0 || AA.math.asking()) {
+        return true;
+      }
+      ...
+    }
+  </script>
+  <p>
+    While <code>asking</code> is true, <code>AA.world.paused()</code> is
+    true too, and you saw in the service lesson that customers' patience
+    and the staff's work only move on when the world isn't paused. So a
+    question freezes the shop: no customer storms out while you're
+    working out an angle. If the question bank fails to load, the
+    <code>catch</code> lets play carry on rather than locking the game.
+  </p>
+  <p>
+    On your free arcade, the shared question code is the free edition's,
+    and its <code>askQuestion</code> simply returns at once, so the clock
+    runs but no question ever appears. The game itself didn't need to
+    change: it just calls <code>AA.ask</code>, and each edition decides
+    what that means.
+  </p>
+
+  <div class="tip">
+    <strong>The whole build, in one sentence:</strong> one page lays HTML
+    over a painted stage, thirty classic scripts share one namespace,
+    rules that never touch the page decide everything from data, proxies
+    let one save hold four shops, polygons and Dijkstra move people
+    about, scene-scoped promises keep scripts from leaking between rooms,
+    kitchens plug into a shared service, perks combine by mode, and saves
+    upgrade themselves every time they load.
+  </div>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>The laptop sleeps for an hour mid-game. How much of the question clock does the next tick use up?</p>
+      <ul>
+        <li>An hour, so many questions are due.</li>
+        <li data-right>At most one second, because each step is capped at <code>maxStepMs</code>.</li>
+        <li>Nothing, and the clock resets to 30 seconds.</li>
+      </ul>
+      <p class="why">Time the tab was asleep wasn't play, so it barely counts.</p>
+    </div>
+    <div class="q">
+      <p>Why don't customers lose patience while a question is up?</p>
+      <ul>
+        <li>The questions stop every timer in the browser.</li>
+        <li data-right><code>AA.world.paused()</code> is true while asking, and patience only ticks when it's false.</li>
+        <li>Customers can't see the question.</li>
+      </ul>
+      <p class="why">One "paused" check, shared by every system, freezes the whole shop.</p>
+    </div>
+    <div class="q">
+      <p>What happens if the question bank can't load?</p>
+      <ul>
+        <li>The game freezes until it loads.</li>
+        <li>The game returns to the title screen.</li>
+        <li data-right>The <code>catch</code> ignores it and play carries on until the next question is due.</li>
+      </ul>
+      <p class="why">A failure in an extra shouldn't stop the game.</p>
+    </div>
+  </div>
+</section>
+
+</main>
+</div>
+<script type="module" src="js/lessons.js"></script>
+</body>
+</html>

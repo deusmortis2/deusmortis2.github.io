@@ -19,16 +19,13 @@
 </header>
 <div class="lesson-layout">
 <nav class="sidebar" aria-label="Lessons in this course">
-  <h2>COURSE 4: JÖRMUNGANDR</h2>
+  <h2></h2>
   <ol class="steps"></ol>
 </nav>
 <main class="lesson">
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="jor-page">
-  <header><p>Course 5 · Lesson 1</p></header>
-  <h1>The Game Page</h1>
-
   <p>
     <a href="../arcade/jormungandr.html">Play Jörmungandr</a> for a few
     minutes first. You are the world serpent of Norse myth: steer round a
@@ -152,9 +149,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="jor-loop">
-  <header><p>Course 5 · Lesson 2</p></header>
-  <h1>The Game Loop</h1>
-
   <p>
     Tic-tac-toe only did something when you clicked. An action game never
     stops: the serpent keeps sliding whether you press anything or not. That
@@ -317,9 +311,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="jor-grid">
-  <header><p>Course 5 · Lesson 3</p></header>
-  <h1>A Board Made of Cells</h1>
-
   <p>
     The serpent glides smoothly on screen, but underneath, the game is as
     blocky as tic-tac-toe. The board is a grid of cells, and the serpent,
@@ -452,9 +443,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="jor-snake">
-  <header><p>Course 5 · Lesson 4</p></header>
-  <h1>The Serpent Is a List</h1>
-
   <p>
     Here is the whole trick of every snake game: the snake is just a list of
     cells, head first. Moving it doesn't mean moving every piece. You add a
@@ -593,9 +581,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="jor-input">
-  <header><p>Course 5 · Lesson 5</p></header>
-  <h1>Steering the Serpent</h1>
-
   <h2>Turning, with rules</h2>
   <script type="text/plain" data-file="js/jormungandr/snake.js">
     // Queues a turn. Reversing straight into the neck, or repeating the
@@ -741,9 +726,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="jor-step">
-  <header><p>Course 5 · Lesson 6</p></header>
-  <h1>Moving to a Beat</h1>
-
   <p>
     The game loop runs 60 times a second, but the serpent only moves about
     four times a second, one whole cell at a time. So the loop needs a way to
@@ -856,9 +838,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="jor-eat">
-  <header><p>Course 5 · Lesson 7</p></header>
-  <h1>Eating, Growing and Crashing</h1>
-
   <h2>One step, checked</h2>
   <script type="text/plain" data-file="js/jormungandr/play.js">
     function deadly(game, c) {
@@ -1039,9 +1018,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="jor-thor">
-  <header><p>Course 5 · Lesson 8</p></header>
-  <h1>Thor Runs Away</h1>
-
   <p>
     Thor is the reason to keep moving: catching him is the only way out of
     a realm. He doesn't attack. He just runs, and he's written to be good at
@@ -1191,9 +1167,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="jor-draw">
-  <header><p>Course 5 · Lesson 9</p></header>
-  <h1>Drawing a Frame</h1>
-
   <p>
     Every frame, the canvas is painted from scratch, back to front, like a
     painter laying down a background first and the details last. Whatever is
@@ -1334,9 +1307,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="jor-body">
-  <header><p>Course 5 · Lesson 10</p></header>
-  <h1>The Serpent's Body</h1>
-
   <p>
     The serpent's body isn't a picture at all. It's <strong>procedurally
     drawn</strong>: code builds it from the list of cells every frame. A
@@ -1502,9 +1472,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="jor-phases">
-  <header><p>Course 5 · Lesson 11</p></header>
-  <h1>Phases and the Question Gate</h1>
-
   <p>
     The game is always in exactly one <strong>phase</strong>, a string in
     <code>game.phase</code>: <code>"title"</code>, <code>"intro"</code> (the
@@ -1669,9 +1636,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="jor-scores">
-  <header><p>Course 5 · Lesson 12</p></header>
-  <h1>Scores and the Leaderboard</h1>
-
   <h2>A high score per player</h2>
   <script type="text/plain" data-file="js/jormungandr/game.js">
     const highKey = () => `mathArcadeJormungandrHigh:${getSession()?.username ?? "guest"}`;

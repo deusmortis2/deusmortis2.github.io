@@ -55,3 +55,37 @@ export async function clickAll(t, elements, gap = 0) {
     await t.wait(gap);
   }
 }
+
+// Fails the test with a message for the student unless cond is true.
+// Write the message as a friendly hint about what to fix.
+export function expect(cond, message) {
+  if (!cond) fail(message);
+}
+
+// True when a is a number within the given distance of b, for maths that
+// can be a hair out because of rounding.
+export function near(a, b, within) {
+  return typeof a === "number" && Math.abs(a - b) <= within;
+}
+
+// Two objects with the same keys and values, in any key order.
+export function sameObject(a, b) {
+  const sorted = (o) => {
+    if (!o || typeof o !== "object") return JSON.stringify(o);
+    return JSON.stringify(Object.keys(o).sort().map((k) => [k, o[k]]));
+  };
+  return sorted(a) === sorted(b);
+}
+
+// A fake Math.random that hands out the given numbers in order.
+export function sequence(...values) {
+  let i = 0;
+  return () => {
+    const value = values[i];
+    i += 1;
+    if (value === undefined) {
+      fail("random() was called more times than expected.");
+    }
+    return value;
+  };
+}

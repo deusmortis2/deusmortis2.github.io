@@ -35,8 +35,9 @@
   <div id="courses"></div>
 </main>
 <script type="module">
-  import { courses, stepHref } from "./js/course.js";
+  import { courses, courseTitle } from "./js/course.js";
   import { isDone } from "./js/progress.js";
+  import { renderSteps } from "./js/steps.js";
 
   const holder = document.getElementById("courses");
   courses.forEach((course) => {
@@ -48,7 +49,7 @@
       <p></p>
       <div class="meter" role="img"><span></span></div>
       <ol class="steps"></ol>`;
-    section.querySelector("h2").textContent = course.title;
+    section.querySelector("h2").textContent = courseTitle(course);
     section.querySelector("p").textContent =
       `${course.summary} (${done} of ${course.steps.length} done)`;
     const meter = section.querySelector(".meter");
@@ -58,22 +59,7 @@
     );
     meter.firstElementChild.style.width =
       `${(100 * done) / course.steps.length}%`;
-    const list = section.querySelector(".steps");
-    course.steps.forEach((step) => {
-      const li = document.createElement("li");
-      li.classList.toggle("done", isDone(step.id));
-      const a = document.createElement("a");
-      a.href = stepHref(course, step);
-      const tick = document.createElement("span");
-      tick.className = "tick";
-      tick.textContent = isDone(step.id) ? "✓" : "";
-      const kind = document.createElement("span");
-      kind.className = step.lab ? "kind lab" : "kind";
-      kind.textContent = step.lab ? "Lab" : "Lesson";
-      a.append(tick, step.title.replace(/^Lab: /, ""), kind);
-      li.append(a);
-      list.append(li);
-    });
+    renderSteps(section.querySelector(".steps"), course, { kinds: true });
     holder.append(section);
   });
 </script>

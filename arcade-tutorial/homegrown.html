@@ -1,0 +1,2286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
+<link rel="stylesheet" href="css/tutorial.css">
+<title>Homegrown Basketball | Arcade Tutorial</title>
+</head>
+<body data-course="homegrown">
+<header class="topbar">
+  <a class="brand" href="index.html">ARCADE TUTORIAL</a>
+  <nav>
+    <a href="../arcade/homegrown.html">Play Homegrown Basketball</a>
+    <a href="index.html">Course map</a>
+  </nav>
+</header>
+<div class="lesson-layout">
+<nav class="sidebar" aria-label="Lessons in this course">
+  <h2></h2>
+  <ol class="steps"></ol>
+</nav>
+<main class="lesson">
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hoop-page">
+  <p>
+    Homegrown Basketball is the newest addition to the arcade. You create
+    a point guard (his name, height, look and ratings), name a small-town
+    team, and play a season of five-on-five basketball against fifteen
+    computer teams: live games on a canvas, a league table, playoffs,
+    awards, and a player who gets better every game. Have a go first:
+    <a href="../arcade/homegrown.html">play Homegrown Basketball</a> on
+    your site's free arcade. Play a quarter or two, then come back.
+  </p>
+  <p>
+    It's one of the biggest games in the arcade, so this course doesn't go
+    line by line. It picks the systems worth learning from: how the code is
+    split so most of it never touches the page, seeded random numbers,
+    ratings and levelling up, a court measured in feet and drawn in
+    perspective, the game loop and remappable controls, the ball's flight,
+    the shot meter, computer players, a whole league simulated in a
+    blink, and save slots that follow you between computers. First, the
+    page.
+  </p>
+  <script type="text/plain" data-lang="html" data-file="homegrown.html">
+    <main class="screen hg-screen">
+      <h1 class="heading hg-title" id="hg-title">HOMEGROWN BASKETBALL</h1>
+
+      <section id="menu" class="hg-view" hidden>
+        <p class="subtitle">RAISE A POINT GUARD. LIFT A TOWN.</p>
+        <div class="hg-menu">
+          <button id="menu-new" class="btn" type="button">New career</button>
+          <button id="menu-continue" class="btn" type="button">Continue</button>
+          <button id="menu-controls" class="btn alt" type="button">Controls</button>
+          <button id="menu-settings" class="btn alt" type="button">Settings</button>
+        </div>
+        <p id="menu-note" class="note hg-centre"></p>
+      </section>
+
+      <section id="slots" class="hg-view" hidden>...</section>
+      <section id="create" class="hg-view" hidden></section>
+      <section id="hub" class="hg-view" hidden></section>
+
+      <section id="game" class="hg-view hg-game" hidden>
+        <div class="hg-canvas-wrap">
+          <canvas id="court" width="960" height="540" class="hg-canvas"
+            aria-label="Basketball game"></canvas>
+          <div id="pause" class="hg-pause" hidden>...</div>
+        </div>
+        <p id="game-help" class="fine hg-centre"></p>
+      </section>
+
+      <section id="post" class="hg-view" hidden></section>
+      <section id="bracket" class="hg-view" hidden></section>
+      <section id="awards" class="hg-view" hidden></section>
+      <section id="controls" class="hg-view" hidden></section>
+      <section id="settings" class="hg-view" hidden></section>
+    </main>
+    <script type="module" src="js/homegrown/main.js"><\/script>
+  </script>
+
+  <h2>Ten screens, one page</h2>
+  <p>
+    The game has a main menu, a save slot picker, a creation screen, a team
+    hub, the live game, a box score, a playoff bracket, an awards night,
+    and screens for controls and settings. They're all on this one page as
+    <code>&lt;section class="hg-view"&gt;</code>s, every one
+    <code>hidden</code> to start with. Moving between screens is just a
+    matter of showing one section and hiding the rest:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/main.js">
+    const views = ["menu", "slots", "create", "hub", "game", "post", "bracket", "awards", "controls", "settings"];
+
+    app.show = (view) => {
+      for (const id of views) $(id).hidden = id !== view;
+      $("hg-title").hidden = view === "game";
+      window.scrollTo(0, 0);
+    };
+  </script>
+  <p>
+    <code>$</code> is the game's two-character shortcut for
+    <code>document.getElementById</code>. The loop sets
+    <code>hidden</code> to <code>true</code> on every section whose id
+    isn't the one asked for, and <code>false</code> on the one that is. The
+    big title is hidden during a game, so the court gets all the room.
+  </p>
+  <p>
+    Notice that most of the sections are <strong>empty</strong>. The menu
+    is simple enough to write in HTML, but the hub, the creation screen and
+    the box score depend on your save (your roster, your standings), so
+    JavaScript builds their contents each time they're shown. Each screen
+    has its own file, <code>screen-hub.js</code>,
+    <code>screen-create.js</code> and so on, with one
+    <code>show...</code> function. <code>main.js</code> gathers them into
+    one object so any screen can send you to any other:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/main.js">
+    app.go = {
+      awards: () => showAwards(app),
+      bracket: () => showBracket(app),
+      controls: (back) => showControls(app, back),
+      create: (slot) => showCreate(app, slot),
+      game: () => showGame(app),
+      hub: (tab) => showHub(app, tab),
+      menu: () => showMenu(app),
+      post: (report) => showPost(app, report),
+      settings: (back) => showSettings(app, back),
+      slots: (mode) => showSlots(app, mode),
+    };
+  </script>
+  <p>
+    After a game, <code>screen-game.js</code> simply calls
+    <code>app.go.post(report)</code>. It doesn't need to import the box
+    score screen or know how it works, which keeps the screen files from
+    all importing each other.
+  </p>
+
+  <h2>Things to notice</h2>
+  <ul>
+    <li><strong>One canvas</strong>, 960 by 540, only for the live game. Everything else (menus, the hub, tables) is ordinary HTML, which is far easier for forms and long lists.</li>
+    <li><strong>The pause menu sits on top of the canvas</strong> as HTML buttons, so it works with the keyboard and screen readers.</li>
+    <li><strong>One script</strong>: <code>main.js</code>, loaded as a module. It imports everything else.</li>
+    <li><strong>No maths questions.</strong> Most arcade games pause for a question now and then; this one doesn't, so you won't find a question gate in this course.</li>
+  </ul>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>How does the game move from the hub to the live game?</p>
+      <ul>
+        <li>It loads a different HTML page.</li>
+        <li data-right>It sets <code>hidden</code> on every <code>.hg-view</code> section except the game's.</li>
+        <li>It draws the hub on the canvas and clears it.</li>
+      </ul>
+      <p class="why"><code>app.show("game")</code> loops over every view id and hides all but one. The page never reloads.</p>
+    </div>
+    <div class="q">
+      <p>Why are the hub and creation sections empty in the HTML?</p>
+      <ul>
+        <li>They haven't been written yet.</li>
+        <li>Empty sections load faster.</li>
+        <li data-right>Their contents depend on the save, so JavaScript builds them each time they're shown.</li>
+      </ul>
+      <p class="why">A roster or a standings table changes every game, so it's built from the save rather than typed into the page.</p>
+    </div>
+    <div class="q">
+      <p>What does <code>app.go</code> save the screen files from?</p>
+      <ul>
+        <li data-right>Importing each other just to change screens.</li>
+        <li>Saving the game.</li>
+        <li>Drawing on the canvas.</li>
+      </ul>
+      <p class="why">Every screen receives <code>app</code>, and <code>app.go.hub()</code> or <code>app.go.post(report)</code> is all it needs to move on.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hoop-modules">
+  <p>
+    The game's folder, <code>js/homegrown/</code>, holds about fifty files.
+    That sounds like a lot, but they fall into three neat piles, and the
+    piles are the most useful idea in the whole game.
+  </p>
+
+  <h2>Three piles</h2>
+  <ul>
+    <li><strong>The rules.</strong> <code>rng.js</code>, <code>attributes.js</code>, <code>progression.js</code>, <code>shots.js</code>, <code>moves.js</code>, <code>sim.js</code>, <code>league.js</code>, <code>career.js</code>, <code>controls.js</code>, <code>save.js</code>. Plain functions that take numbers and objects and return numbers and objects: "how much XP is this box score worth?", "who's top of the table?".</li>
+    <li><strong>The live engine.</strong> <code>court.js</code>, <code>state.js</code>, <code>match.js</code>, <code>ball.js</code>, <code>flow.js</code>, <code>ai.js</code>, <code>user.js</code>. One live game, moved forward a frame at a time.</li>
+    <li><strong>The page.</strong> <code>main.js</code>, the <code>screen-*.js</code> files, <code>render.js</code>, <code>input.js</code>, the art files. The only code that reads the keyboard, draws on the canvas or touches the DOM.</li>
+  </ul>
+  <p>
+    The first two piles <strong>never touch the page</strong>. They don't
+    use <code>document</code>, <code>window</code> or the canvas. The top
+    of <code>match.js</code> says so:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/match.js">
+    // One live game, frame by frame: input, the computer players, movement,
+    // the ball and the clocks. Nothing here touches the page, so the whole
+    // game can run in node tests (see match.test.mjs).
+  </script>
+
+  <h2>Why keep the page out?</h2>
+  <p>
+    Because then the code can run <em>without</em> a page. Node.js (the
+    JavaScript you run in a terminal) has no <code>document</code> and no
+    canvas, but it can run the rules and the engine perfectly well. The
+    game ships with test files beside the code, like this one:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/rules.test.mjs">
+    import assert from "node:assert/strict";
+    import { describe, it } from "node:test";
+    import { attrKeys, raise, stepCost } from "./attributes.js";
+
+    describe("attributes and creation", () => {
+      it("costs one point a step up to 80 and two above", () => {
+        assert.equal(stepCost(79), 1);
+        assert.equal(stepCost(80), 2);
+        const attrs = Object.fromEntries(attrKeys.map((k) => [k, 80]));
+        assert.equal(raise(attrs, 1, "three"), null);
+        assert.equal(raise(attrs, 2, "three").attrs.three, 81);
+        assert.equal(raise({ ...attrs, three: 99 }, 10, "three"), null);
+      });
+    });
+  </script>
+  <p>
+    Running <code>node --test js/homegrown/*.test.mjs</code> checks dozens
+    of rules in a second. The boldest test plays <strong>whole live
+    games</strong> in node, with a scripted "user" pressing buttons, on
+    every difficulty, to prove a game never gets stuck and its box score
+    always adds up:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/match.test.mjs">
+    function input(pressed = [], held = [], move = { x: 0, y: 0 }) {
+      return {
+        held: new Set([...held, ...pressed]),
+        move,
+        pressed: new Set(pressed),
+        released: new Set(),
+      };
+    }
+  </script>
+  <p>
+    That little function builds the same kind of object the real keyboard
+    code produces each frame. The engine can't tell the difference: it
+    only ever sees an object saying which buttons are held. That is the
+    payoff of keeping the page out. Nobody has to sit and play forty
+    games to check a change to the foul rules.
+  </p>
+
+  <h2>Labs work the same way</h2>
+  <p>
+    You've already met this idea: the labs in this tutorial test your
+    functions by calling them with made-up values, not by clicking around.
+    Homegrown Basketball is just a very large example. When you write a
+    game, ask of each function: "does this <em>need</em> the page?" If not,
+    keep it in a file that doesn't import anything that does.
+  </p>
+
+  <div class="tip">
+    <strong>A window into the live game.</strong> In the browser,
+    <code>main.js</code> sets <code>window.HG = app</code>, and the game
+    screen sets <code>app.match</code>. Open the console during a game and
+    type <code>HG.match.ball</code> to see the ball's position, height and
+    who's holding it, live.
+  </div>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Which of these files is allowed to use <code>document</code>?</p>
+      <ul>
+        <li><code>league.js</code></li>
+        <li><code>ball.js</code></li>
+        <li data-right><code>screen-hub.js</code></li>
+      </ul>
+      <p class="why">Only the page pile touches the DOM. <code>league.js</code> is a rule and <code>ball.js</code> is engine: both run in node.</p>
+    </div>
+    <div class="q">
+      <p>How can a node test "press" Shoot in a live game?</p>
+      <ul>
+        <li>It fires a fake keyboard event.</li>
+        <li data-right>It passes <code>update</code> an input object whose <code>pressed</code> set contains <code>"shoot"</code>.</li>
+        <li>It can't: shooting needs a real keyboard.</li>
+      </ul>
+      <p class="why">The engine reads an object of held, pressed and released actions. Where that object came from doesn't matter.</p>
+    </div>
+    <div class="q">
+      <p>What's the main benefit of keeping rules away from the page?</p>
+      <ul>
+        <li>The game loads faster.</li>
+        <li data-right>The rules can be tested quickly, without a browser.</li>
+        <li>The files are shorter.</li>
+      </ul>
+      <p class="why">A rule that only takes and returns values can be called from a test, a simulation or the game itself.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hoop-rng">
+  <p>
+    A basketball game is full of luck: does the shot go in, does the steal
+    work, who grabs the rebound. You know <code>Math.random()</code> already.
+    Homegrown Basketball almost never calls it. Instead, every bit of luck
+    comes from a <strong>random number generator</strong> it makes itself:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/rng.js">
+    // Mulberry32: fast, good enough for games, and the same in every browser.
+    export function makeRng(seed = Date.now()) {
+      let a = Math.floor(seed) % 4294967296;
+      return () => {
+        a = (a + 0x6d2b79f5) % 4294967296;
+        let t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+  </script>
+  <p>
+    Don't worry about the scrambling in the middle (<code>^</code>,
+    <code>&gt;&gt;&gt;</code> and <code>Math.imul</code> are bit-level maths
+    that stir the number up). What matters is the shape:
+  </p>
+  <ul>
+    <li><code>makeRng(seed)</code> <strong>returns a function</strong>. Each call of that function gives a number from 0 up to 1, just like <code>Math.random()</code>.</li>
+    <li>The function remembers <code>a</code> between calls. It's a <strong>closure</strong>: the inner function keeps hold of the variable from the outer one, and changes it every call.</li>
+    <li>Everything depends on the <strong>seed</strong>. Two generators made with the same seed produce exactly the same numbers, in the same order, in every browser.</li>
+  </ul>
+
+  <h2>Why would you want the same numbers?</h2>
+  <p>
+    It sounds odd: random numbers you can repeat. But look where the game
+    uses seeds:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/teams.js">
+    export function buildAiTeams(seed) {
+      const rng = makeRng(seed);
+      return aiTeams.map((team, i) => {
+        const id = `t${i + 1}`;
+        return {
+          city: team.city,
+          colours: [...team.colours],
+          id,
+          name: team.name,
+          roster: makeRoster(rng, id, aiLevel(i)),
+          user: false,
+        };
+      });
+    }
+  </script>
+  <p>
+    Fifteen computer teams with eight players each, all their ratings
+    rolled at random, are fully decided by one number. A test can build the
+    league with seed 42 and know exactly what it gets. If a player reports
+    a strange season, the seed is enough to rebuild it. And a node test
+    that plays a whole game with <code>makeRng(7)</code> plays the same
+    game every time it runs, so when it fails, it fails the same way twice.
+  </p>
+  <p>
+    When the game <em>does</em> want fresh luck, it seeds with the clock:
+    <code>makeRng(Date.now())</code> at the start of each live game.
+  </p>
+
+  <h2>Helpers that take <code>rng</code> as a parameter</h2>
+  <p>
+    Everything built on top of the generator receives it as its
+    <strong>first parameter</strong>, rather than reaching for
+    <code>Math.random</code> itself:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/rng.js">
+    export function pick(rng, list) {
+      return list[Math.floor(rng() * list.length)];
+    }
+
+    export function randInt(rng, low, high) {
+      return low + Math.floor(rng() * (high - low + 1));
+    }
+
+    // Picks an index from a list of weights.
+    export function weighted(rng, weights) {
+      const total = weights.reduce((sum, w) => sum + Math.max(0, w), 0);
+      if (total <= 0) return 0;
+      let roll = rng() * total;
+      for (let i = 0; i < weights.length; i += 1) {
+        roll -= Math.max(0, weights[i]);
+        if (roll < 0) return i;
+      }
+      return weights.length - 1;
+    }
+
+    export function shuffle(rng, list) {
+      const out = [...list];
+      for (let i = out.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(rng() * (i + 1));
+        [out[i], out[j]] = [out[j], out[i]];
+      }
+      return out;
+    }
+  </script>
+  <ul>
+    <li><strong><code>randInt</code></strong> includes both ends, which is why it's <code>high - low + 1</code>: from 1 to 6 there are six numbers, not five.</li>
+    <li><strong><code>weighted</code></strong> picks an index with a chance in proportion to its weight. Picture the weights laid end to end on a ruler, pick a random point, and walk along until you pass it. The game uses it to choose who shoots, who rebounds and who gets an assist: better players have bigger weights.</li>
+    <li><strong><code>shuffle</code></strong> is the <strong>Fisher-Yates shuffle</strong>. Working back from the end, each spot swaps with a random spot at or before it. Every order is equally likely, which is not true of the tempting <code>list.sort(() =&gt; Math.random() - 0.5)</code>. It copies the list first, so the original is left alone.</li>
+  </ul>
+  <p>
+    Because <code>rng</code> is a parameter, a test can pass a fake that
+    returns 0, then 0.5, then 0.99, and check exactly which item comes
+    out. That's what the next lab does.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Two generators are made with <code>makeRng(42)</code>. What do their first calls return?</p>
+      <ul>
+        <li>Two different random numbers.</li>
+        <li data-right>The same number.</li>
+        <li>42 and 43.</li>
+      </ul>
+      <p class="why">The seed decides the whole sequence. Same seed, same numbers, every time and in every browser.</p>
+    </div>
+    <div class="q">
+      <p><code>weighted(rng, [6, 2, 2])</code>, and <code>rng()</code> returns 0.7. Which index comes back?</p>
+      <ul>
+        <li>0</li>
+        <li data-right>1</li>
+        <li>2</li>
+      </ul>
+      <p class="why">The roll is 0.7 × 10 = 7. Minus 6 leaves 1 (not below 0); minus 2 leaves -1, so index 1.</p>
+    </div>
+    <div class="q">
+      <p>Why does <code>shuffle</code> start with <code>[...list]</code>?</p>
+      <ul>
+        <li>Because arrays can't be swapped in place.</li>
+        <li data-right>So it returns a new array and leaves the caller's list in its original order.</li>
+        <li>To make it faster.</li>
+      </ul>
+      <p class="why">Changing a list you were handed surprises whoever handed it to you. A copy keeps the function free of side effects.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hoop-attributes">
+  <p>
+    Every player in the league, yours included, is described by ten
+    numbers on a scale up to 99:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/attributes.js">
+    export const attrKeys = [
+      "three", "mid", "finish", "handle", "pass",
+      "speed", "strength", "perD", "intD", "reb",
+    ];
+
+    export const attrLabels = {
+      finish: "Finishing",
+      handle: "Ball Handling",
+      intD: "Interior Defence",
+      mid: "Mid-Range",
+      pass: "Passing",
+      perD: "Perimeter Defence",
+      reb: "Rebounding",
+      speed: "Speed",
+      strength: "Strength",
+      three: "Three-Point",
+    };
+  </script>
+  <p>
+    The keys are short (<code>perD</code>, not
+    <code>perimeterDefence</code>) because they're typed hundreds of times
+    in the code. The labels are what the player sees. Keeping
+    <code>attrKeys</code> as an array gives the code a fixed order to loop
+    through, which matters later.
+  </p>
+
+  <h2>Height shifts the starting numbers</h2>
+  <p>
+    On the creation screen you choose a height from 5'9" to 6'6". Taller
+    players start better near the rim and worse on the ball:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/attributes.js">
+    // Heights in inches: 5'9" to 6'6".
+    export const minHeight = 69;
+    export const maxHeight = 78;
+
+    export function heightShift(inches) {
+      const mid = (minHeight + maxHeight) / 2;
+      return Math.round(((inches - mid) / (maxHeight - mid)) * 5);
+    }
+
+    export function baseAttrs(inches) {
+      const shift = heightShift(inches);
+      const attrs = {};
+      for (const key of attrKeys) attrs[key] = baseAttr;
+      attrs.finish += shift;
+      attrs.reb += shift;
+      attrs.intD += shift;
+      attrs.speed -= shift;
+      attrs.handle -= shift;
+      return attrs;
+    }
+  </script>
+  <p>
+    The middle height is 73.5 inches. <code>heightShift</code> asks "how
+    far from the middle, as a share of the way to the tallest?" and scales
+    that to 5. The tallest player gets +5, the shortest -5, and the middle
+    about 0. Every attribute starts at <code>baseAttr</code> (40), then the
+    shift is added to three and taken from two.
+  </p>
+
+  <h2>Checking the creation budget</h2>
+  <p>
+    You get 30 points to spend at creation, and no attribute may start
+    above 60. The creation screen asks <code>checkCreation</code> every
+    time you press a + button:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/attributes.js">
+    // Checks a creation spend ({ key: points }). Returns { ok, error, left }.
+    export function checkCreation(inches, spend) {
+      if (inches < minHeight || inches > maxHeight) {
+        return { error: "Pick a height between 5'9\" and 6'6\".", left: 0, ok: false };
+      }
+      const base = baseAttrs(inches);
+      let used = 0;
+      for (const key of Object.keys(spend)) {
+        ...
+        if (base[key] + points > creationCap) {
+          return {
+            error: `${attrLabels[key]} cannot start above ${creationCap}.`,
+            left: 0,
+            ok: false,
+          };
+        }
+        used += points;
+      }
+      const left = creationPoints - used;
+      if (left < 0) {
+        return { error: "That is more than 30 points.", left, ok: false };
+      }
+      return { error: "", left, ok: true };
+    }
+  </script>
+  <p>
+    Instead of <code>true</code> or <code>false</code>, it returns an
+    object: <code>ok</code>, a friendly <code>error</code> the screen can
+    show as it is, and <code>left</code>, the points remaining for the
+    counter. One function answers all three questions the screen has.
+    Each problem returns straight away (an <strong>early return</strong>),
+    so the happy path at the bottom only runs when everything passed.
+  </p>
+
+  <h2>Raising a rating</h2>
+  <p>
+    Later, levelling up earns points to spend. Raising a rating costs one
+    point a step, until it gets past 80, when each step costs two:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/attributes.js">
+    // Points it costs to raise an attribute from `value` to `value + 1`.
+    export function stepCost(value) {
+      return value + 1 > cheapUpTo ? 2 : 1;
+    }
+
+    // Returns { attrs, points } after raising `key` once, or null when it
+    // can't be raised (maxed or not enough points).
+    export function raise(attrs, points, key) {
+      const value = attrs[key];
+      if (value >= maxAttr) return null;
+      const cost = stepCost(value);
+      if (cost > points) return null;
+      return { attrs: { ...attrs, [key]: value + 1 }, points: points - cost };
+    }
+  </script>
+  <p>
+    <code>raise</code> never changes the <code>attrs</code> it's given. It
+    returns a <strong>new</strong> object built with spread syntax:
+    <code>{ ...attrs, [key]: value + 1 }</code> copies every rating, then
+    overwrites one. <code>[key]</code> in square brackets means "the
+    property whose name is in <code>key</code>". If the raise isn't
+    possible, it returns <code>null</code>, so the caller can write
+    <code>if (!next)</code>.
+  </p>
+  <p>
+    Why not just change the object? Because then you can <em>try</em> a
+    raise without committing to it. The upgrade screen can ask "could I
+    raise Three-Point?" to grey out a button, and the next lesson's
+    auto-spender tries every rating each round and keeps only the best.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>What does <code>stepCost(80)</code> return?</p>
+      <ul>
+        <li>1</li>
+        <li data-right>2</li>
+        <li>80</li>
+      </ul>
+      <p class="why">Raising 80 to 81 goes above <code>cheapUpTo</code> (80), so it costs 2. <code>stepCost(79)</code> is still 1.</p>
+    </div>
+    <div class="q">
+      <p>A 6'6" player (78 inches) is created. What's his starting Speed before any points are spent?</p>
+      <ul>
+        <li>40</li>
+        <li>45</li>
+        <li data-right>35</li>
+      </ul>
+      <p class="why"><code>heightShift(78)</code> is 5, and Speed has the shift taken off: 40 - 5 = 35.</p>
+    </div>
+    <div class="q">
+      <p>Why does <code>raise</code> return a new object instead of changing <code>attrs</code>?</p>
+      <ul>
+        <li>Objects can't be changed in JavaScript.</li>
+        <li data-right>So callers can try a raise and throw it away if they don't want it.</li>
+        <li>New objects use less memory.</li>
+      </ul>
+      <p class="why">Trying without committing lets the auto-spender compare every option and keep only the best one.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hoop-progression">
+  <p>
+    Your point guard gets better by playing. After every game, his box
+    score turns into <strong>XP</strong>, enough XP is a
+    <strong>level</strong>, and each level gives 3 points to spend on
+    ratings.
+  </p>
+
+  <h2>XP from a box score</h2>
+  <script type="text/plain" data-file="js/homegrown/progression.js">
+    // XP needed to go from `level` to `level + 1`.
+    export function xpToNext(level) {
+      return 80 + 15 * (level - 1);
+    }
+
+    // XP for one game's line ({ pts, ast, reb, stl, blk }) and the result.
+    export function gameXp(line, won) {
+      const xp = 20 +
+        2 * (line.pts ?? 0) +
+        3 * (line.ast ?? 0) +
+        2 * (line.reb ?? 0) +
+        4 * (line.stl ?? 0) +
+        4 * (line.blk ?? 0) +
+        (won ? 40 : 0);
+      // A huge night still can't be worth more than about two levels.
+      return Math.min(xp, 260);
+    }
+  </script>
+  <ul>
+    <li><strong>20 just for playing</strong>, so a bad night still counts for something.</li>
+    <li><strong>Steals and blocks are worth 4</strong>, more than points, because they're rarer and the game wants to reward defence.</li>
+    <li><strong>A win is worth 40</strong>: as much as 20 points. Team success matters.</li>
+    <li><strong><code>?? 0</code></strong> treats a missing stat as 0, so a line with no <code>blk</code> key doesn't turn the sum into <code>NaN</code>.</li>
+    <li><strong><code>Math.min(xp, 260)</code></strong> is a cap. Without it a lucky 40-point game could jump three levels at once. Each level needs 15 more XP than the last, so levels slow down as you climb.</li>
+  </ul>
+
+  <h2>Levelling up with a <code>while</code> loop</h2>
+  <script type="text/plain" data-file="js/homegrown/progression.js">
+    export function addXp(record, amount) {
+      let { level, points, xp } = record;
+      xp += amount;
+      let gained = 0;
+      while (xp >= xpToNext(level)) {
+        xp -= xpToNext(level);
+        level += 1;
+        points += pointsPerLevel;
+        gained += 1;
+      }
+      return { gained, record: { ...record, level, points, xp } };
+    }
+  </script>
+  <p>
+    It's a <code>while</code>, not an <code>if</code>, because one game
+    can cross more than one level. Each time round, it pays for one level
+    out of the XP and checks again. Whatever is left over carries on
+    towards the next level. Like <code>raise</code>, it returns a new
+    record rather than changing the old one, plus <code>gained</code> so
+    the box score screen can say "LEVEL UP!".
+  </p>
+
+  <h2>Teammates grow along a focus</h2>
+  <p>
+    You spend your own points. Your seven teammates spend theirs
+    automatically, guided by a <strong>growth focus</strong> you choose
+    for each on the Roster tab: Shooter, Slasher, Playmaker, Lockdown, Big
+    Man or Balanced. A focus is just an object of weights:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/progression.js">
+    export const focuses = {
+      balanced: { finish: 1, handle: 1, intD: 1, mid: 1, pass: 1, perD: 1, reb: 1, speed: 1, strength: 1, three: 1 },
+      big: { finish: 3, intD: 4, reb: 4, strength: 3 },
+      lockdown: { intD: 2, perD: 4, speed: 2, strength: 2 },
+      playmaker: { handle: 4, pass: 4, speed: 2 },
+      shooter: { mid: 4, three: 4 },
+      slasher: { finish: 4, handle: 2, speed: 3, strength: 1 },
+    };
+  </script>
+  <p>
+    And here is the spender. It's a <strong>greedy algorithm</strong>: it
+    never plans ahead, it just makes the best-looking choice one point at
+    a time:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/progression.js">
+    export function autoSpend(attrs, focus, points) {
+      const weights = focuses[focus] ?? focuses.balanced;
+      let current = { attrs: { ...attrs }, points };
+      for (;;) {
+        let best = null;
+        let bestScore = 0;
+        for (const key of attrKeys) {
+          const w = weights[key] ?? 0;
+          if (!w) continue;
+          const next = raise(current.attrs, current.points, key);
+          if (!next) continue;
+          const cost = current.points - next.points;
+          const score = (w / cost) * (1.5 - current.attrs[key] / 100);
+          if (score > bestScore) {
+            bestScore = score;
+            best = next;
+          }
+        }
+        if (!best) break;
+        current = best;
+      }
+      return current;
+    }
+  </script>
+  <p>
+    <code>for (;;)</code> is a loop with no condition: it runs until a
+    <code>break</code>. Each time round, it <em>tries</em> raising every
+    rating the focus cares about (this is where <code>raise</code>
+    returning a new object pays off) and scores each try:
+  </p>
+  <ul>
+    <li><strong><code>w / cost</code></strong>: how much the focus wants it, per point spent. Above 80, the cost doubles, so the score halves.</li>
+    <li><strong><code>1.5 - rating / 100</code></strong>: lower ratings score higher. A Shooter at 50 Three-Point and 70 Mid-Range raises Three-Point first. This is what spreads the points over a focus's ratings instead of pouring everything into one.</li>
+  </ul>
+  <p>
+    The best try becomes <code>current</code>, and round it goes. When no
+    rating can be raised (out of points, or everything maxed),
+    <code>best</code> stays <code>null</code> and the loop breaks. Because
+    <code>score &gt; bestScore</code> is strict, a tie goes to whichever
+    rating came first in <code>attrKeys</code>, which is why a fixed order
+    matters.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>A player at level 1 with 0 XP earns 200 XP. How many levels does he gain?</p>
+      <ul>
+        <li>1</li>
+        <li data-right>2</li>
+        <li>3</li>
+      </ul>
+      <p class="why">Level 1 needs 80 (120 left), level 2 needs 95 (25 left), level 3 needs 110: not enough. Two levels, with 25 XP over.</p>
+    </div>
+    <div class="q">
+      <p>Why is it <code>while (xp &gt;= xpToNext(level))</code> and not <code>if</code>?</p>
+      <ul>
+        <li data-right>One big game can be worth more than one level.</li>
+        <li><code>if</code> can't compare numbers.</li>
+        <li>To make levelling slower.</li>
+      </ul>
+      <p class="why">The loop keeps paying for levels until what's left isn't enough for the next one.</p>
+    </div>
+    <div class="q">
+      <p>A Shooter has Three-Point 60 and Mid-Range 60. Both weights are 4, and both cost 1. Which does <code>autoSpend</code> raise first?</p>
+      <ul>
+        <li>Mid-Range, because it's easier.</li>
+        <li data-right>Three-Point, because it comes first in <code>attrKeys</code> and the scores tie.</li>
+        <li>Both at once.</li>
+      </ul>
+      <p class="why">Equal scores, and the comparison is strict, so the first one tried keeps the spot. Next round Three-Point is 61, so Mid-Range wins.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hoop-court">
+  <p>
+    Where is a player standing? You could answer in pixels: "at (612,
+    340) on the canvas". Homegrown Basketball never does. Every player and
+    the ball live in <strong>feet, on a real-sized court</strong>, and
+    only the drawing code turns feet into pixels.
+  </p>
+  <script type="text/plain" data-file="js/homegrown/court.js">
+    // Court geometry in feet. x runs along the court (0 to 94, left to
+    // right on screen), y across it (0 is the far sideline at the top of the
+    // screen, 50 the near one), z is height. The user's team (side 0) always
+    // attacks the right-hand hoop.
+
+    export const length = 94;
+    export const width = 50;
+    export const rimHeight = 10;
+    export const hoops = [{ x: 5.25, y: 25 }, { x: 88.75, y: 25 }];
+  </script>
+  <p>
+    A real court is 94 feet by 50, and a rim is 10 feet up, so the numbers
+    in the rules read like basketball: "a shot from under 5 feet is at the
+    rim", "the three-point line is 23.75 feet out". If the canvas were
+    resized or the art redrawn, none of the rules would change.
+  </p>
+
+  <h2>Questions in feet</h2>
+  <script type="text/plain" data-file="js/homegrown/court.js">
+    export function dist(a, b) {
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    }
+
+    export function isThree(x, y, hoop) {
+      const d = Math.hypot(x - hoop.x, y - hoop.y);
+      if (Math.abs(y - hoop.y) >= 22) return d >= 22;
+      return d >= 23.75;
+    }
+
+    export function inBounds(x, y) {
+      return x >= 0 && x <= length && y >= 0 && y <= width;
+    }
+  </script>
+  <ul>
+    <li><strong><code>Math.hypot(dx, dy)</code></strong> is Pythagoras: the straight-line distance. It works on anything with <code>x</code> and <code>y</code>, players and the ball alike.</li>
+    <li><strong><code>isThree</code></strong> copies the real line's shape: an arc 23.75 feet from the hoop, except in the corners (22 feet or more to the side), where the line runs straight and is only 22 feet away.</li>
+  </ul>
+
+  <h2>Spots on the floor</h2>
+  <p>
+    Five offensive spots (point, wings, corner, low post) are written once
+    as distances from the hoop being attacked, and flipped for whichever
+    way a team is going:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/court.js">
+    // +1 when side attacks to the right, -1 to the left.
+    export function attackDir(side) {
+      return side === 0 ? 1 : -1;
+    }
+
+    const spotOffsets = [[25, 25], [20, 9], [3, 4], [18, 41], [6, 32]];
+
+    export function spot(side, slot) {
+      const hoop = attackHoop(side);
+      const [dx, y] = spotOffsets[slot];
+      return { x: hoop.x - attackDir(side) * dx, y };
+    }
+  </script>
+  <p>
+    Multiplying by <code>attackDir</code> (+1 or -1) is a handy trick:
+    one set of numbers serves both teams, mirrored.
+  </p>
+
+  <h2>From feet to pixels, in perspective</h2>
+  <p>
+    The court is drawn from a TV-style camera at the side, so the far
+    sideline looks narrower than the near one. <code>project</code> is the
+    one function that turns a court position into a screen position:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/court.js">
+    export const screen = {
+      centreX: 479.6,
+      far: 180.4,
+      h: 540,
+      lift: 0.95,
+      near: 505.4,
+      pxPerFt: 9.8,
+      w: 960,
+    };
+
+    export function depthScale(y) {
+      return 0.8 + 0.2 * (y / width);
+    }
+
+    export function project(x, y, z = 0) {
+      const s = depthScale(y);
+      const k = screen.pxPerFt * s;
+      const depth = (y / width) * (screen.near - screen.far);
+      return {
+        k,
+        s,
+        x: screen.centreX + (x - length / 2) * k,
+        y: screen.far + depth - z * k * screen.lift,
+      };
+    }
+  </script>
+  <p>Take it a line at a time:</p>
+  <ul>
+    <li><strong><code>depthScale(y)</code></strong> is how big things look at that depth: 0.8 at the far sideline, 1 at the near one, in a straight line between. Far things are 80% size.</li>
+    <li><strong><code>k</code></strong> is pixels per foot at that depth: 9.8 at the near sideline, 7.84 at the far one. The renderer uses it to size players and the ball too, so a far player is drawn smaller.</li>
+    <li><strong>Screen x</strong> starts from the middle of the canvas and goes left or right by how far the point is from half-court, in pixels. Because <code>k</code> is smaller far away, the far baseline ends up closer to the middle: that's the narrowing.</li>
+    <li><strong>Screen y</strong> runs from <code>far</code> to <code>near</code> as <code>y</code> goes from 0 to 50. Then height <code>z</code> lifts the point up the screen. That's how a jumping player or a ball in flight rises above its spot on the floor.</li>
+  </ul>
+  <p>
+    The odd-looking numbers (479.6, 180.4) aren't guesses. The comment
+    above them in the real file explains they were measured off the
+    painted court picture, so the court maths lines up with the art
+    exactly, rims included.
+  </p>
+
+  <h2>Far things first</h2>
+  <p>
+    With depth comes a drawing problem: a player nearer the camera must be
+    drawn <em>over</em> one behind him. The fix is the painter's
+    method. Sort everything by depth, then draw far to near:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/scene.js">
+    const figs = allOnCourt(m).map((e) => figureFor(m, e));
+    const things = figs.map((f) => ({ f, y: f.e.y }));
+    ...
+    // The referee (all game long), sorted in with everyone else.
+    if (m.referee) things.push({ referee: true, y: m.referee.y });
+    things.sort((p, q) => p.y - q.y);
+    for (const t of things) {
+      ...
+    }
+  </script>
+  <p>
+    Players, a loose ball and the referee all go in one list with their
+    court <code>y</code>, and <code>sort</code> with
+    <code>(p, q) =&gt; p.y - q.y</code> puts the smallest <code>y</code>
+    (furthest away) first. The order changes every frame as players move,
+    so it's sorted every frame.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>What's <code>depthScale(25)</code>, halfway across the court?</p>
+      <ul>
+        <li>0.8</li>
+        <li data-right>0.9</li>
+        <li>1</li>
+      </ul>
+      <p class="why"><code>0.8 + 0.2 * (25 / 50)</code> = 0.9.</p>
+    </div>
+    <div class="q">
+      <p>A player stands in the corner, 22.5 feet from the hoop and 22 feet to its side. Is it a three?</p>
+      <ul>
+        <li data-right>Yes: in the corner the line is only 22 feet away.</li>
+        <li>No: it needs 23.75 feet.</li>
+        <li>Only if he's facing the hoop.</li>
+      </ul>
+      <p class="why"><code>Math.abs(y - hoop.y)</code> is 22, so the corner rule applies: 22.5 ≥ 22.</p>
+    </div>
+    <div class="q">
+      <p>Why does the game sort players by <code>y</code> before drawing them?</p>
+      <ul>
+        <li>So the user's player is always on top.</li>
+        <li data-right>So nearer players are drawn last, over the ones behind them.</li>
+        <li>So the list is in shirt-number order.</li>
+      </ul>
+      <p class="why">A bigger <code>y</code> is nearer the camera. Drawing far to near lets near things cover far things, like a painter adding the foreground last.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hoop-loop">
+  <p>
+    A live game runs about sixty frames a second. Each frame does the same
+    three things: read the controls, move the game on, draw it. The loop
+    lives in <code>screen-game.js</code>, the page side:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/screen-game.js">
+    function frame(now) {
+      if (running !== runId || quit) {
+        window.removeEventListener("keydown", onKey);
+        return;
+      }
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const controls = input.frame();
+      if (controls.pressed.has("pause") && !m.over) {
+        setPaused(!paused);
+      }
+      if (!paused) {
+        update(m, dt, controls);
+        for (const ev of m.events) {
+          if (sounds[ev.type]) playSound(sounds[ev.type]);
+        }
+      }
+      render(ctx, m, help);
+      if (m.over) {
+        endAt ||= now + 2500;
+        if (now >= endAt) {
+          finishGame();
+          return;
+        }
+      }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  </script>
+
+  <h2>dt, and a cap on it</h2>
+  <p>
+    <code>requestAnimationFrame</code> passes the time in milliseconds.
+    The gap since the last frame, divided by 1000, is <code>dt</code> in
+    seconds, and everything in the engine moves by <code>dt</code>:
+    a player running at 15 feet a second moves <code>15 * dt</code> feet.
+    So the game runs at the same speed on a slow laptop and a fast one.
+  </p>
+  <p>
+    <code>Math.min(0.05, ...)</code> is a safety cap. If you switch tabs,
+    the browser stops sending frames; when you come back, the gap could be
+    a minute. Without the cap, one giant <code>dt</code> would fling
+    players across the court and burn the shot clock in a single step. With
+    it, the game just carries on as though one twentieth of a second had
+    passed.
+  </p>
+
+  <h2>Stopping the loop</h2>
+  <p>
+    A <code>requestAnimationFrame</code> loop keeps going only as long as
+    each frame asks for the next. The first lines check whether this loop
+    is still wanted. Each new game makes a fresh empty object,
+    <code>runId</code>, and stores it in <code>running</code>. If you quit
+    and start another game, <code>running</code> points at the new one, so
+    the old loop sees <code>running !== runId</code> and quietly stops. Two
+    loops would otherwise both update the same game, twice as fast.
+  </p>
+
+  <h2>The engine reports, the page reacts</h2>
+  <p>
+    The engine can't play sounds: it doesn't touch the page. Instead, it
+    leaves notes. <code>update</code> empties <code>m.events</code> at the
+    start of each frame, and the engine pushes things into it as they
+    happen:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/state.js">
+    export function emit(m, type, extra = {}) {
+      m.events.push({ type, ...extra });
+    }
+  </script>
+  <p>
+    A made shot calls <code>emit(m, "swish")</code>; the rim, a block, a
+    dribble and the buzzer do the same. After <code>update</code>, the
+    page reads the list and plays each sound from a lookup table:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/screen-game.js">
+    const sounds = {
+      block: "slam", bounce: "dribble", buzzer: "buzzer", crowd: "crowd",
+      dribble: "dribble", rim: "rim", swish: "swish", swish3: "swish", whistle: "whistle",
+    };
+  </script>
+  <p>
+    In node tests nobody reads <code>m.events</code>, and nothing breaks.
+    It's the same split as before: the engine says <em>what</em> happened,
+    the page decides how it looks and sounds.
+  </p>
+
+  <h2>Inside <code>update</code></h2>
+  <p>
+    <code>update(m, dt, input)</code> in <code>match.js</code> looks at
+    the match's <strong>phase</strong> and does only what that phase
+    needs: the tip-off, a dead ball waiting to restart, free throws, or
+    live play. Live play runs a fixed order each frame:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/match.js">
+    function liveFrame(m, dt, input, u) {
+      const players = [...onCourt(m, 0), ...onCourt(m, 1)];
+      ...
+      for (const e of players) {
+        let want;
+        if (e.user) want = userControl(m, e, input, dt);
+        else want = aiVelocity(m, e);
+        ...
+        steer(e, want, dt);
+      }
+      for (const e of players) {
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
+        ...
+      }
+      separate(players);
+      ...
+      updateBall(m, dt);
+      ...
+      updateEnergy(m, dt, sprinting);
+      clocks(m, dt);
+    }
+  </script>
+  <p>
+    Everyone decides where they <em>want</em> to go (you through the
+    controls, the rest through the AI), then everyone moves, then players
+    standing inside each other are pushed apart, then the ball, then
+    tiredness, then the clocks. Deciding for everyone before moving anyone
+    is fair: no player gets to react to where another has already moved
+    this frame.
+  </p>
+  <script type="text/plain" data-file="js/homegrown/match.js">
+    function steer(e, want, dt) {
+      const k = Math.min(1, dt * 9);
+      e.vx += (want.vx - e.vx) * k;
+      e.vy += (want.vy - e.vy) * k;
+    }
+  </script>
+  <p>
+    <code>steer</code> doesn't set the speed straight to what's wanted: it
+    closes part of the gap each frame. Players speed up, slow down and turn
+    smoothly instead of snapping, which looks like real running.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>You come back to the tab after 30 seconds. What <code>dt</code> does the first frame use?</p>
+      <ul>
+        <li>30</li>
+        <li data-right>0.05</li>
+        <li>0</li>
+      </ul>
+      <p class="why"><code>Math.min(0.05, 30)</code> is 0.05: the game carries on as if a twentieth of a second had passed.</p>
+    </div>
+    <div class="q">
+      <p>How does a swish sound get played when the engine can't touch the page?</p>
+      <ul>
+        <li>The engine imports <code>sound.js</code>.</li>
+        <li data-right>The engine pushes <code>{ type: "swish" }</code> into <code>m.events</code>, and the loop plays a sound for it.</li>
+        <li>The renderer listens to the ball.</li>
+      </ul>
+      <p class="why">Events are notes from the engine to whoever's listening. In tests, nobody is, and that's fine.</p>
+    </div>
+    <div class="q">
+      <p>Why does each game's loop check <code>running !== runId</code>?</p>
+      <ul>
+        <li>To count the frames.</li>
+        <li data-right>So an old game's loop stops once a newer game has started.</li>
+        <li>To pause the game.</li>
+      </ul>
+      <p class="why">Each game gets its own <code>runId</code> object. Only the newest matches <code>running</code>; any older loop returns without asking for another frame.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hoop-controls">
+  <p>
+    Homegrown Basketball has sixteen actions (move four ways, shoot, pass,
+    dribble move, sprint, jump, steal, call, four teammate keys and pause)
+    and every one can be changed, for the keyboard and a gamepad
+    separately. The trick is that the game never asks "is J down?". It
+    asks "is <em>Shoot</em> down?".
+  </p>
+
+  <h2>Actions, not keys</h2>
+  <script type="text/plain" data-file="js/homegrown/controls.js">
+    export const defaultKeyboard = {
+      call: "KeyU",
+      down: "KeyS",
+      jump: "Space",
+      left: "KeyA",
+      ...
+      shoot: "KeyJ",
+      sprint: "ShiftLeft",
+      steal: "KeyI",
+      up: "KeyW",
+    };
+  </script>
+  <p>
+    Bindings are a plain object from action to key. The keys are
+    <code>KeyboardEvent.code</code> values (<code>"KeyJ"</code>,
+    <code>"Space"</code>), which name the physical key, so the layout works
+    the same on keyboards for other languages. Turning a key into actions
+    is a filter:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/controls.js">
+    export function actionsForKey(bindings, code) {
+      return Object.keys(bindings.keyboard).filter((id) => bindings.keyboard[id] === code);
+    }
+  </script>
+
+  <h2>Remapping with a swap</h2>
+  <p>
+    What if you bind Shoot to K, which is already Pass? Pass would be left
+    with nothing. So the two swap:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/controls.js">
+    // Binds `code` to `action` on `device` ("keyboard" or "pad"). If another
+    // action had that code, the two swap so nothing is left unbound.
+    export function remap(bindings, device, action, code) {
+      const set = { ...bindings[device] };
+      const old = set[action];
+      for (const id of Object.keys(set)) {
+        if (id !== action && set[id] === code) set[id] = old;
+      }
+      set[action] = code;
+      return { ...bindings, [device]: set };
+    }
+  </script>
+  <p>
+    Pass gets Shoot's old key, J, and Shoot gets K. Nothing is ever
+    unbound and no key ever does two things. Again it returns new objects,
+    so the Controls screen can save the result straight away.
+  </p>
+  <p>
+    One more careful touch: <code>normalise</code> fills in any action a
+    stored set is missing, by starting from the defaults and spreading the
+    saved bindings over them. If a later version adds a seventeenth action,
+    old saves still get a key for it.
+  </p>
+
+  <h2>Held, pressed and released</h2>
+  <p>
+    The engine needs three different questions answered. Is Sprint
+    <strong>held</strong> right now? Was Pass <strong>pressed</strong>
+    this frame (once, not every frame while held)? Was Shoot
+    <strong>released</strong> this frame (that's when a jump shot goes
+    up)? <code>input.js</code> answers all three by comparing this frame's
+    held actions with last frame's:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/input.js">
+    frame() {
+      const bindings = getBindings();
+      const held = padHeld(bindings, pad());
+      for (const code of new Set([...keys, ...taps])) {
+        for (const id of actionsForKey(bindings, code)) held.add(id);
+      }
+      taps.clear();
+      const pressed = new Set([...held].filter((id) => !prev.has(id)));
+      const released = new Set([...prev].filter((id) => !held.has(id)));
+      prev = held;
+      return { held, move: moveVector(held), pressed, released };
+    },
+  </script>
+  <ul>
+    <li><strong>Pressed</strong> = held now but not last frame. <strong>Released</strong> = held last frame but not now. Two filters over <code>Set</code>s.</li>
+    <li><strong>The gamepad and the keyboard both feed <code>held</code></strong>, so the engine doesn't know or care which you're using.</li>
+    <li><strong><code>taps</code></strong> catches keys that went down and up between two frames. A very quick tap of J (a pump fake) would otherwise be missed, because by the time the frame looks, the key is already up.</li>
+    <li><strong><code>getBindings</code></strong> is a function, not the bindings themselves, so a remap takes effect on the very next frame.</li>
+  </ul>
+  <script type="text/plain" data-file="js/homegrown/controls.js">
+    export function moveVector(held) {
+      let x = 0;
+      let y = 0;
+      if (held.has("left")) x -= 1;
+      if (held.has("right")) x += 1;
+      if (held.has("up")) y -= 1;
+      if (held.has("down")) y += 1;
+      const len = Math.hypot(x, y);
+      return len ? { x: x / len, y: y / len } : { x: 0, y: 0 };
+    }
+  </script>
+  <p>
+    Dividing by the length <strong>normalises</strong> the direction. W
+    and D together make (1, -1), about 1.41 long; without dividing, moving
+    diagonally would be 41% faster than moving straight.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Shoot is J and Pass is K. You remap Shoot to K. What's Pass now?</p>
+      <ul>
+        <li>Nothing</li>
+        <li>K</li>
+        <li data-right>J</li>
+      </ul>
+      <p class="why">The action that had K takes Shoot's old key, so the two swap.</p>
+    </div>
+    <div class="q">
+      <p>Shoot was held last frame and isn't now. Which set is it in this frame?</p>
+      <ul>
+        <li><code>held</code></li>
+        <li><code>pressed</code></li>
+        <li data-right><code>released</code></li>
+      </ul>
+      <p class="why">In <code>prev</code> but not in <code>held</code>: that's a release, and it's when the jump shot goes up.</p>
+    </div>
+    <div class="q">
+      <p>Why does <code>moveVector</code> divide by <code>len</code>?</p>
+      <ul>
+        <li>To turn keys into pixels.</li>
+        <li data-right>So diagonal movement is no faster than straight movement.</li>
+        <li>To stop the player at the sideline.</li>
+      </ul>
+      <p class="why">(1, -1) has length √2. Dividing makes every direction length 1.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hoop-match">
+  <p>
+    Everything about a live game, every player, the ball, the score, the
+    clocks and what's happening right now, is one plain object, usually
+    called <code>m</code>. <code>createMatch</code> in
+    <code>state.js</code> builds it:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/state.js">
+    export function createMatch(teams, settings, rng) {
+      const colours = kits(teams);
+      const sides = teams.map((team, side) => {
+        const ents = team.roster.map((p, i) => makeEnt(p, side, i));
+        return { court: ents.slice(0, 5), ents, kit: colours[side], score: 0, team, timeouts: 2 };
+      });
+      return {
+        assign: [[0, 1, 2, 3, 4], [0, 1, 2, 3, 4]],
+        ball: { holder: null, lastTouch: 0, mode: "dead", vx: 0, vy: 0, vz: 0, x: 47, y: 25, z: 4 },
+        clock: settings.quarterMinutes * 60,
+        ents: sides.flatMap((s) => s.ents),
+        events: [],
+        phase: "dead",
+        poss: 0,
+        quarter: 1,
+        rng,
+        settings,
+        shotClock: shotClockFor(settings.quarterMinutes),
+        sides,
+        ...
+      };
+    }
+  </script>
+  <ul>
+    <li><strong><code>sides</code></strong>: one entry per team. <code>ents</code> is all eight players, <code>court</code> the five on the floor right now. Substitutions just swap who's in <code>court</code>.</li>
+    <li><strong>Each player ("ent", short for entity)</strong> wraps the saved player with live-only things: position, velocity, energy, fouls, and a fresh box score <code>line</code>. The saved ratings are shared, not copied.</li>
+    <li><strong><code>assign</code></strong> says which defender guards which attacker, by slot. A switch on a screen just swaps two numbers here.</li>
+    <li><strong><code>rng</code></strong> rides along inside the match, so every bit of luck in the game comes from one seeded generator.</li>
+  </ul>
+
+  <h2>The ball has modes</h2>
+  <p>
+    The ball is always in exactly one <strong>mode</strong>:
+    <code>"held"</code>, <code>"pass"</code>, <code>"shot"</code>,
+    <code>"loose"</code> or <code>"dead"</code>. Each mode has its own
+    update, and the main ball update just picks one:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/ball.js">
+    export function updateBall(m, dt) {
+      const b = m.ball;
+      if (b.mode === "shot") updateShot(m, dt);
+      else if (b.mode === "pass") updatePass(m, dt);
+      else if (b.mode === "loose") updateLoose(m, dt);
+      else if (b.mode === "held" && b.holder) {
+        ...
+      }
+    }
+  </script>
+  <p>
+    That's a small <strong>state machine</strong>. A held ball becomes a
+    pass or a shot; a shot becomes a score (then dead) or a loose ball off
+    the rim; a loose ball becomes held when someone grabs it. Writing the
+    states out by name makes impossible mixes ("being passed and shot at
+    once") simply impossible.
+  </p>
+
+  <h2>Dead balls and "what next"</h2>
+  <p>
+    After a basket, the game pauses for a moment before the other team
+    inbounds. After a quarter, a little longer. How does the engine
+    remember what to do when the pause ends? It stores a
+    <strong>function</strong>:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/flow.js">
+    // Dead ball for `wait` seconds, then `side` inbounds.
+    export function restartAfter(m, side, kind, wait) {
+      if (m.ball.holder) m.ball.holder.hasBall = false;
+      m.ball.holder = null;
+      m.ball.mode = "dead";
+      m.phase = "dead";
+      m.phaseT = wait;
+      m.meter = null;
+      m.next = () => startPossession(m, side, kind);
+    }
+  </script>
+  <p>
+    <code>m.next</code> is an arrow function that hasn't been called yet.
+    It remembers <code>side</code> and <code>kind</code> (another closure),
+    and during the dead phase, <code>update</code> counts the timer down
+    and then runs it:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/match.js">
+    if (m.phase === "dead") {
+      for (const e of m.ents) tickActs(e, dt);
+      m.phaseT -= dt;
+      if (m.phaseT <= 0 && m.next) {
+        const next = m.next;
+        m.next = null;
+        next();
+      }
+      return;
+    }
+  </script>
+  <p>
+    The end of a quarter uses the same slot with a bigger function: add
+    one to the quarter, reset the game clock, then either start overtime
+    with a jump ball or give the right team the ball. The dead phase
+    doesn't need to know any of that. It just waits, then calls whatever
+    it was handed. Notice the order, too: <code>m.next</code> is cleared
+    <em>before</em> <code>next()</code> runs, because the function may set
+    up a brand-new <code>m.next</code> of its own.
+  </p>
+
+  <div class="tip">
+    <strong>The shot clock and the game clock</strong> are just numbers
+    in <code>m</code>, counted down by <code>dt</code> in
+    <code>clocks()</code>. When the shot clock reaches 0 it's a turnover;
+    when the game clock does, the quarter ends. But if a shot is in the air
+    at the buzzer, <code>m.clockOut</code> is set and the shot is allowed
+    to land first, so a buzzer-beater counts.
+  </div>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>What's in <code>m.sides[0].court</code>?</p>
+      <ul>
+        <li>All eight of your players.</li>
+        <li data-right>The five of your players on the floor right now.</li>
+        <li>The court's measurements.</li>
+      </ul>
+      <p class="why"><code>ents</code> is the whole roster; <code>court</code> is the five playing. Substitutions change <code>court</code>.</p>
+    </div>
+    <div class="q">
+      <p>What does <code>restartAfter</code> store in <code>m.next</code>?</p>
+      <ul>
+        <li>The number of seconds to wait.</li>
+        <li data-right>A function that starts the next possession when it's called.</li>
+        <li>The team with the ball.</li>
+      </ul>
+      <p class="why">It's an arrow function holding <code>side</code> and <code>kind</code>. The dead phase calls it when <code>phaseT</code> runs out.</p>
+    </div>
+    <div class="q">
+      <p>Why is <code>m.next</code> set to <code>null</code> before calling <code>next()</code>?</p>
+      <ul>
+        <li>To save memory.</li>
+        <li>Functions can only be called once.</li>
+        <li data-right>Because <code>next()</code> might set a new <code>m.next</code>, which mustn't be wiped afterwards.</li>
+      </ul>
+      <p class="why">Clearing first, then calling, means anything the function plans next survives.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hoop-ball">
+  <p>
+    A jump shot goes up in an arc and comes down through the rim. A chest
+    pass flies flat; a bounce pass dips to the floor; a lob floats. All of
+    them use one small function.
+  </p>
+
+  <h2>A line plus a hump</h2>
+  <script type="text/plain" data-file="js/homegrown/ball.js">
+    function flyTo(b, dt) {
+      b.t += dt;
+      const p = clamp(b.t / b.dur, 0, 1);
+      b.x = b.from.x + (b.to.x - b.from.x) * p;
+      b.y = b.from.y + (b.to.y - b.from.y) * p;
+      b.z = b.from.z + (b.to.z - b.from.z) * p + 4 * b.peak * p * (1 - p);
+      return p >= 1;
+    }
+  </script>
+  <p>
+    <code>p</code> is the <strong>progress</strong> of the flight, from 0
+    at the start to 1 at the end: time so far divided by the flight's
+    length, clamped so it never goes past 1.
+  </p>
+  <ul>
+    <li><strong><code>x</code> and <code>y</code></strong> move in a straight line from <code>from</code> to <code>to</code>. This is <strong>linear interpolation</strong> ("lerp"): start + (end - start) × p.</li>
+    <li><strong><code>z</code></strong>, the height, is the same straight line plus a hump: <code>4 * peak * p * (1 - p)</code>. At p = 0 and p = 1 the hump is 0. At p = 0.5 it's 4 × peak × 0.25 = <code>peak</code>. So the ball rises exactly <code>peak</code> feet above the line at the halfway point: a parabola, the shape real thrown things follow.</li>
+    <li><strong>It returns <code>p &gt;= 1</code></strong>, "have we arrived?", so callers can write <code>if (!flyTo(b, dt)) return;</code>.</li>
+  </ul>
+  <p>
+    A negative <code>peak</code> makes a dip instead of a hump, and that's
+    the bounce pass: <code>peak</code> is -5, so the ball drops towards
+    the floor halfway. A chest pass has a peak of 0.5 (nearly flat), a lob
+    6. A jump shot's peak grows with distance: <code>4 + d * 0.18</code>,
+    so threes have a higher arc.
+  </p>
+
+  <h2>Decided at the release</h2>
+  <p>
+    Here's a design choice worth copying. When a shot goes up, the game
+    settles <em>everything</em> straight away: the make chance, whether a
+    defender blocks it, whether there's a foul. Then the ball just flies.
+  </p>
+  <script type="text/plain" data-file="js/homegrown/ball.js">
+    export function shoot(m, e, kind, chance, grade = "") {
+      const info = shotInfo(m, e);
+      ...
+      b.mode = "shot";
+      b.shot = { blocked: null, chance, fouled: null, grade, kind, points: info.points, range: info.range, shooter: e };
+      b.from = { x: e.x, y: e.y, z: quick ? 9.5 : 7.5 };
+      b.to = { x: info.hoop.x, y: info.hoop.y, z: rimHeight };
+      b.t = 0;
+      b.dur = flight;
+      b.peak = quick ? 0.5 : close ? 3 : 4 + info.d * 0.18;
+      ...
+      if (def && info.defDist < 4.5) settleContest(m, e, def, info, kind);
+      return b.shot;
+    }
+  </script>
+  <p>
+    Only when <code>flyTo</code> says the ball has arrived does it roll
+    the dice: <code>m.rng() &lt; shot.chance</code>. A miss turns into a
+    loose ball off the rim, a make into points. Keeping the maths of "will
+    it go in" apart from the animation of "the ball moving" means each can
+    be changed without breaking the other.
+  </p>
+
+  <h2>Loose balls: gravity and bounces</h2>
+  <p>
+    A rebound doesn't follow a planned path; it bounces around under
+    gravity. That's a different kind of motion: velocity changed by
+    gravity, position changed by velocity, every frame.
+  </p>
+  <script type="text/plain" data-file="js/homegrown/ball.js">
+    b.vz -= 32 * dt;
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.z += b.vz * dt;
+    if (b.z <= 0.4) {
+      b.z = 0.4;
+      if (b.vz < -3) emit(m, "bounce");
+      b.vz = Math.abs(b.vz) * 0.55;
+      b.vx *= 0.8;
+      b.vy *= 0.8;
+    }
+  </script>
+  <p>
+    32 feet per second per second is real gravity. When the ball hits the
+    floor, its downward speed flips upward but keeps only 55%, and its
+    sideways speed drops to 80%, so each bounce is lower and slower until
+    it rolls. Then whoever is close enough grabs it:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/ball.js">
+    const weights = reachers.map((e) => (e.attrs.reb + 20) * (2.5 - dist(e, b)));
+    const winner = reachers[weighted(m.rng, weights)];
+  </script>
+  <p>
+    The <code>weighted</code> pick from the random numbers lesson: better
+    rebounders, and players nearer the ball, have bigger weights. The best
+    rebounder in the best spot usually wins, but not always.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>A shot leaves the hand at height 7.5 and is aimed at the rim at height 10, with a peak of 4. How high is the ball at p = 0.5?</p>
+      <ul>
+        <li>4</li>
+        <li>8.75</li>
+        <li data-right>12.75</li>
+      </ul>
+      <p class="why">The line gives 7.5 + 2.5 × 0.5 = 8.75, and the hump adds 4 × 4 × 0.5 × 0.5 = 4: 12.75 feet.</p>
+    </div>
+    <div class="q">
+      <p>What makes a bounce pass dip towards the floor?</p>
+      <ul>
+        <li>Gravity in <code>updateLoose</code>.</li>
+        <li data-right>A negative <code>peak</code> (-5), which turns the hump into a dip.</li>
+        <li>A shorter <code>dur</code>.</li>
+      </ul>
+      <p class="why"><code>4 * peak * p * (1 - p)</code> is negative in the middle when <code>peak</code> is.</p>
+    </div>
+    <div class="q">
+      <p>When does the game decide whether a shot goes in?</p>
+      <ul>
+        <li>Before the player jumps.</li>
+        <li data-right>The chance (and any block or foul) is settled at the release; the roll happens when the ball reaches the rim.</li>
+        <li>When the ball touches the rim, from its exact position.</li>
+      </ul>
+      <p class="why">The flight is only animation. The odds were fixed when it left the hand.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hoop-meter">
+  <p>
+    Hold Shoot and a meter fills beside your player. Let go in the
+    <strong>green</strong> and the shot almost always drops. A good shooter,
+    wide open, gets a roomy green; a poor shooter with a hand in his face
+    gets a sliver. This lesson is about how that window is sized, and how
+    a release is graded.
+  </p>
+
+  <h2>Filling the meter</h2>
+  <p>
+    Pressing Shoot (further than 9 feet out; closer in, it's a layup or a
+    dunk) starts the meter and works out its green window there and then:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/user.js">
+    startMeter(m, u, floater ? "floater" : "jumper", greenWindow({
+      attr: rangeAttr(u.attrs, range),
+      defDist: info.defDist,
+      difficulty: m.settings.difficulty,
+      fatigue: u.energy,
+      range,
+    }));
+  </script>
+  <p>Then, each frame while you hold the button, the meter grows by <code>dt</code>:</p>
+  <script type="text/plain" data-file="js/homegrown/user.js">
+    m.meter.t += dt / meterFill;
+    const holding = input.held.has("shoot");
+    if (!holding && u.shootHold < tapTime) {
+      pumpFake(m, u);
+      return;
+    }
+    ...
+    if (!holding || m.meter.t > 1.2) releaseShot(m, u);
+  </script>
+  <ul>
+    <li><strong><code>meterFill</code></strong> is 0.75 seconds, so <code>t</code> goes from 0 to 1 in three quarters of a second.</li>
+    <li><strong>A quick tap</strong>, let go before <code>tapTime</code>, isn't a shot at all: it's a pump fake. One button, two moves, told apart by how long it was held.</li>
+    <li><strong>Holding too long</strong> releases the shot anyway at 1.2 (very late), so you can't stand there forever.</li>
+  </ul>
+
+  <h2>Sizing the green</h2>
+  <script type="text/plain" data-file="js/homegrown/shots.js">
+    // 0 (smothered) to 1 (wide open) from the nearest defender's distance.
+    export function openness(defDist) {
+      return clamp((defDist - 2) / 8, 0, 1);
+    }
+
+    export const meterCentre = 0.82;
+
+    export function greenWindow({ attr, range, defDist, difficulty, fatigue = 1 }) {
+      const width = (0.045 + (attr / 99) * 0.12) *
+        rangeWindow[range] *
+        (0.45 + 0.55 * openness(defDist)) *
+        scale(difficulty).window *
+        (0.8 + 0.2 * fatigue);
+      const inside = range !== "three" && range !== "deep";
+      return { centre: meterCentre, inside, width: clamp(width, 0.015, 0.35) };
+    }
+  </script>
+  <p>
+    The width is a chain of <strong>multipliers</strong>, each answering
+    one question:
+  </p>
+  <ul>
+    <li><strong>How good is he?</strong> From 0.045 at a rating of 0 up to 0.165 at 99.</li>
+    <li><strong>How far out?</strong> <code>rangeWindow</code> is 1.7 at the rim, 0.9 for a three, 0.55 from way downtown.</li>
+    <li><strong>How open?</strong> A defender 2 feet away or closer leaves 45% of the window; 10 feet or more leaves all of it.</li>
+    <li><strong>What difficulty?</strong> Rookie makes it 1.5 times bigger, All-Star 0.7.</li>
+    <li><strong>How tired?</strong> A worn-out player keeps 80%.</li>
+  </ul>
+  <p>
+    Multiplying makes every factor matter, and each one can be tuned on
+    its own. Finally <code>clamp</code> keeps the window between 0.015
+    (always possible) and 0.35 (never automatic). Function parameters in
+    curly braces, <code>{ attr, range, ... }</code>, mean the caller passes
+    one object with named properties, so the order can't be mixed up.
+  </p>
+  <p>
+    <code>openness</code> is a neat pattern worth stealing:
+    <strong>map a range onto 0 to 1</strong>. Subtract the low end (2),
+    divide by the width of the range (8), then clamp. Anything you want to
+    "fade in" between two values can be written this way.
+  </p>
+
+  <h2>Grading the release</h2>
+  <script type="text/plain" data-file="js/homegrown/shots.js">
+    export function gradeRelease(release, window, base) {
+      const half = window.width / 2;
+      const off = release - window.centre;
+      if (Math.abs(off) <= half) return { chance: Math.max(0.9, base), grade: "green" };
+      const miss = Math.abs(off) - half;
+      const grade = off < 0 ? "early" : "late";
+      const near = window.inside ? nearMiss.inside : nearMiss.outside;
+      if (miss <= near) return { chance: clamp(base * 1.1, 0.1, 0.85), grade: `slightly ${grade}` };
+      return { chance: clamp(base * (1 - miss * 3), 0.02, 0.5), grade: `very ${grade}` };
+    }
+  </script>
+  <ul>
+    <li><strong><code>off</code></strong> is how far from the centre you let go, negative if early. <code>Math.abs</code> ignores which side.</li>
+    <li><strong>Green</strong> (within half the width either side) gives at least a 90% chance.</li>
+    <li><strong>Slightly</strong> off is a small bonus on the shot's normal chance (<code>base</code>, from the rating and openness alone).</li>
+    <li><strong>Very</strong> off shrinks the chance the further out you were.</li>
+  </ul>
+  <p>
+    The grade is a word, and the game shows it ("GREEN!", "slightly
+    late"), so you learn your timing. If you switch the meter off in
+    Settings, the game skips all this and uses <code>base</code> with a
+    tiny bonus: one-press shooting for anyone who'd rather not time it.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>What's <code>openness(6)</code>?</p>
+      <ul>
+        <li>0.75</li>
+        <li data-right>0.5</li>
+        <li>1</li>
+      </ul>
+      <p class="why">(6 - 2) / 8 = 0.5, already between 0 and 1.</p>
+    </div>
+    <div class="q">
+      <p>The window is centred on 0.82 with a width of 0.1. You let go at 0.86. What's the grade?</p>
+      <ul>
+        <li data-right>Green</li>
+        <li>Slightly late</li>
+        <li>Very late</li>
+      </ul>
+      <p class="why">Half the width is 0.05; 0.86 is only 0.04 past the centre, so it's inside.</p>
+    </div>
+    <div class="q">
+      <p>How does the game tell a pump fake from a shot?</p>
+      <ul>
+        <li>They're different buttons.</li>
+        <li data-right>By how long Shoot was held: a quick tap is a fake.</li>
+        <li>By whether a defender is close.</li>
+      </ul>
+      <p class="why">Released before <code>tapTime</code> is a pump fake; held longer, the meter decides the shot.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hoop-ai">
+  <p>
+    You control one player. The other nine are the computer's. They space
+    the floor, cut, set screens, help on defence and crash the boards. All
+    of that comes from two questions, asked again and again: <em>where do
+    I want to be?</em> and, for whoever has the ball, <em>what do I do
+    with it?</em>
+  </p>
+
+  <h2>Where do I want to be?</h2>
+  <script type="text/plain" data-file="js/homegrown/ai.js">
+    // Where a computer player wants to go this frame ({ x, y, sprint }).
+    export function aiTarget(m, e) {
+      const b = m.ball;
+      if (b.mode === "loose") {
+        const chase = chaseTarget(m, e);
+        if (chase) return chase;
+      }
+      if (b.mode === "shot" && b.shot.kind !== "ft") {
+        // Crash or box out near the rim.
+        ...
+      }
+      if (e.side === m.poss) return offenceTarget(m, e);
+      return defenceTarget(m, e);
+    }
+  </script>
+  <p>
+    It's a list of priorities, top to bottom: a loose ball beats
+    everything, then a shot in the air (go for the rebound), then the
+    normal job, attack or defend. The function only returns a
+    <strong>target</strong>, a spot and whether to sprint. A separate
+    step turns targets into movement for everyone the same way, and the
+    <code>steer</code> function from the loop lesson smooths it out.
+  </p>
+  <p>Here's the heart of a defender's target:</p>
+  <script type="text/plain" data-file="js/homegrown/ai.js">
+    const onBall = man === handler;
+    // Defenders react a beat late to a sideways cut.
+    const lag = onBall ? 0.2 : 0.4;
+    const seen = { x: man.x, y: man.y - man.vy * lag };
+    const toHoop = { x: hoop.x - seen.x, y: hoop.y - seen.y };
+    const len = Math.hypot(toHoop.x, toHoop.y) || 1;
+    const pressure = scale(m.settings.difficulty).aiDefence;
+    const gap = onBall ? clamp(4.2 - pressure * 1.2, 2.2, 4) : 6;
+    let x = seen.x + (toHoop.x / len) * gap;
+    let y = seen.y + (toHoop.y / len) * gap;
+  </script>
+  <ul>
+    <li><strong>Stand between your man and the hoop.</strong> <code>toHoop</code> is the direction from the attacker to the basket; divided by its length it's one foot long, and times <code>gap</code> it's a step of <code>gap</code> feet that way.</li>
+    <li><strong>Tight on the ball, looser off it.</strong> The man with the ball is guarded 2.2 to 4 feet away (closer on harder difficulties); everyone else, 6.</li>
+    <li><strong>A human reaction time.</strong> <code>seen</code> is where the attacker <em>was</em> a fraction of a second ago (<code>y - vy * lag</code>). A sharp cut leaves the defender a step behind, just like a person. A computer that knew exactly where you are would be no fun.</li>
+    <li><strong><code>|| 1</code></strong> guards against dividing by zero if the attacker is standing on the hoop.</li>
+  </ul>
+
+  <h2>What do I do with the ball?</h2>
+  <p>
+    A computer ball handler doesn't decide every frame. That would make it
+    twitchy (changing its mind sixty times a second) and impossibly quick.
+    It thinks every 0.3 to 0.7 seconds:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/ai.js">
+    export function handlerThink(m, e, dt) {
+      e.think -= dt;
+      if (e.act || m.ball.mode !== "held") return;
+      if (e.think > 0) return;
+      e.think = 0.3 + m.rng() * 0.4;
+      const info = shotInfo(m, e);
+      ...
+      if (m.shotClock < 2.2) {
+        if (info.d < 6) aiFinish(m, e, info);
+        else aiJumper(m, e, info);
+        return;
+      }
+      ...
+      if (info.d < 5.5 && (open > 2.5 || m.rng() < 0.5)) {
+        aiFinish(m, e, info);
+        return;
+      }
+      ...
+      // The other team.
+      if (inRange && open > 5.5 && m.rng() < 0.45) {
+        aiJumper(m, e, info);
+        return;
+      }
+  </script>
+  <p>
+    Each decision is an <code>if</code> with an early
+    <code>return</code>, most urgent first. Shot clock nearly out? Shoot,
+    whatever. At the rim? Finish. Open and in range? Probably shoot. Being
+    crowded? Maybe a dribble move or a pump fake. Held it too long? Pass to
+    whoever's most open. Otherwise, drive or reset. The
+    <code>m.rng() &lt; 0.45</code> checks add a little unpredictability,
+    so the same situation doesn't always get the same answer.
+  </p>
+  <p>
+    Did the move beat the defender? That comes from the same rules file
+    your own moves use:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/moves.js">
+    // Chance a dribble move leaves the on-ball defender beaten.
+    export function beatChance(handle, perD, move, difficulty) {
+      const defence = perD * scale(difficulty).aiDefence;
+      return clamp(0.5 + (handle - defence) / 70 + moveInfo[move].bonus, 0.15, 0.9);
+    }
+  </script>
+  <p>
+    A coin flip when ball handling and defence are equal, better or worse
+    by 1% for every 0.7 points of difference, a bonus for flashier moves
+    (a spin adds 8%), and never below 15% or above 90%. Clamping both ends
+    keeps hope alive for the underdog and doubt for the favourite.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Why does a defender aim at <code>man.y - man.vy * lag</code> instead of <code>man.y</code>?</p>
+      <ul>
+        <li>To guess where the attacker will be.</li>
+        <li data-right>To react to where the attacker was a moment ago, like a person with a reaction time.</li>
+        <li>To stay out of bounds.</li>
+      </ul>
+      <p class="why">Subtracting velocity × time steps back along the path. Cuts work because defenders are a beat late.</p>
+    </div>
+    <div class="q">
+      <p>Why does the handler only think every 0.3 to 0.7 seconds?</p>
+      <ul>
+        <li>To save battery.</li>
+        <li data-right>So it doesn't change its mind every frame and react faster than a human could.</li>
+        <li>Because <code>rng</code> is slow.</li>
+      </ul>
+      <p class="why">A short random think time makes the computer feel like a player, not a machine.</p>
+    </div>
+    <div class="q">
+      <p>Handle 60 against Perimeter Defence 60 on Pro, with a crossover (bonus 0.05). What's <code>beatChance</code>?</p>
+      <ul>
+        <li>0.5</li>
+        <li data-right>0.55</li>
+        <li>0.9</li>
+      </ul>
+      <p class="why">0.5 + 0 / 70 + 0.05 = 0.55, inside the clamp.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hoop-sim">
+  <p>
+    Each round of the season has eight games. You play one; the other
+    seven still need scores, and every player in the league needs a box
+    score line, or the standings and the awards wouldn't work. Running
+    seven full live games would take a while. So <code>sim.js</code>
+    plays them <strong>possession by possession</strong>, with no court
+    and no movement, in a few milliseconds.
+  </p>
+
+  <h2>One possession</h2>
+  <script type="text/plain" data-file="js/homegrown/sim.js">
+    function possession(rng, ctx, side) {
+      const { lines } = ctx;
+      const offTeam = ctx.teams[side];
+      const defTeam = ctx.teams[1 - side];
+      const off = lineup(rng, offTeam.roster, ctx.available);
+      const def = lineup(rng, defTeam.roster, ctx.available);
+      for (const p of [...off, ...def]) line(lines, p).sec += secondsPerPossession;
+      const toChance = clamp(0.13 + (avg(def, "perD") - avg(off, "handle")) / 400, 0.06, 0.22);
+      if (rng() < toChance) {
+        line(lines, choose(rng, off, (p) => 100 - p.attrs.handle)).to += 1;
+        if (rng() < 0.6) line(lines, choose(rng, def, (p) => p.attrs.perD ** 2)).stl += 1;
+        return;
+      }
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const result = shot(rng, ctx, off, def, side);
+        if (result !== "miss") return;
+        const offReb = clamp(0.26 + (avg(off, "reb") - avg(def, "reb")) / 200, 0.12, 0.4);
+        if (rng() >= offReb) {
+          line(lines, choose(rng, def, (p) => p.attrs.reb ** 2)).reb += 1;
+          return;
+        }
+        line(lines, choose(rng, off, (p) => p.attrs.reb ** 2)).reb += 1;
+      }
+    }
+  </script>
+  <p>Read it as a story of one trip down the floor:</p>
+  <ol>
+    <li>Pick five a side (starters most of the time, the bench sometimes) and give everyone 9 seconds on the clock.</li>
+    <li>Maybe a turnover: more likely if the defence's Perimeter Defence beats the offence's Ball Handling. The player who lost it is chosen with weight <code>100 - handle</code> (worse handlers lose it more), and the thief with weight <code>perD ** 2</code>.</li>
+    <li>Otherwise, a shot. If it misses, someone rebounds. An offensive rebound means another shot, up to three tries.</li>
+  </ol>
+  <p>
+    Every "who?" is a <code>weighted</code> pick, and squaring a rating
+    (<code>** 2</code>) makes the gap between good and average much
+    bigger: 80 squared is 6400 against 50 squared's 2500, so the
+    80-rated rebounder wins about 2.5 times as often, not 1.6. That's how
+    the sim's box scores end up looking right, with the big man leading
+    the rebounds and the point guard the assists.
+  </p>
+
+  <h2>Measured, not guessed</h2>
+  <script type="text/plain" data-file="js/homegrown/sim.js">
+    // Roughly how many game-clock seconds one possession lasts in a live game,
+    // transition included (measured from the live engine).
+    export const secondsPerPossession = 9;
+  </script>
+  <p>
+    How many possessions in a simulated game? As many as a live game of
+    that length would have. Someone ran the live engine headless, counted,
+    and wrote the answer down with a comment saying where it came from. So
+    simulated scores look like the scores you get playing, whatever
+    quarter length you choose:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/sim.js">
+    const total = (quarterMinutes * 4 * 60) / secondsPerPossession;
+    const each = Math.max(1, Math.round((total / 2) * fraction));
+    let side = rng() < 0.5 ? 0 : 1;
+    for (let i = 0; i < each * 2; i += 1) {
+      possession(rng, ctx, side);
+      side = 1 - side;
+    }
+    // Overtime: three possessions each until someone leads.
+    let guard = 0;
+    while (ctx.score[0] === ctx.score[1] && guard < 50) {
+      ...
+      guard += 1;
+    }
+    if (ctx.score[0] === ctx.score[1]) ctx.score[rng() < 0.5 ? 0 : 1] += 1;
+  </script>
+  <ul>
+    <li><strong><code>side = 1 - side</code></strong> flips between 0 and 1: the teams take turns.</li>
+    <li><strong><code>fraction</code></strong> lets the same function finish a game you leave early. If you foul out or pick "Sim to the end" at half-time, it sims the remaining half, carrying on from the real score and box score.</li>
+    <li><strong><code>guard</code></strong> is a seatbelt on the <code>while</code> loop. Overtime almost always settles it, but a loop that <em>could</em> run forever eventually will, on someone's computer. After 50 overtimes, a coin flip ends it.</li>
+  </ul>
+
+  <h2>Better teams win more</h2>
+  <p>
+    Each team gets one <code>teamRating</code> (an average of every rating,
+    with starters counting more than the bench), and the gap between the
+    two teams nudges every shot:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/sim.js">
+    ctx.strengthGap = (side) => (ratings[side] - ratings[1 - side]) / 400;
+  </script>
+  <p>
+    Ten rating points better adds 2.5% to every shot. Small per shot, but
+    over fifty possessions it reliably separates the strong teams from the
+    weak, while still leaving room for an upset.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>With 2-minute quarters, how many possessions does each team get (before any overtime)?</p>
+      <ul>
+        <li>9</li>
+        <li data-right>27</li>
+        <li>53</li>
+      </ul>
+      <p class="why">480 seconds / 9 is about 53.3 in all; half of that, rounded, is 27 each.</p>
+    </div>
+    <div class="q">
+      <p>Why are rebounders chosen with weight <code>reb ** 2</code> rather than <code>reb</code>?</p>
+      <ul>
+        <li>To make the numbers bigger for the box score.</li>
+        <li data-right>Squaring widens the gap, so the best rebounders get a much bigger share.</li>
+        <li>Because weights must be positive.</li>
+      </ul>
+      <p class="why">80 vs 50 is a 1.6 times difference; squared it's 2.56 times.</p>
+    </div>
+    <div class="q">
+      <p>What is <code>guard</code> for in the overtime loop?</p>
+      <ul>
+        <li>It counts the defenders.</li>
+        <li data-right>It makes sure the loop stops, even in the very unlikely case the scores stay level.</li>
+        <li>It adds points to the home team.</li>
+      </ul>
+      <p class="why">Any loop that depends on luck to end needs a limit. After 50 rounds, a coin flip decides.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hoop-league">
+  <p>
+    Sixteen teams, ten games each, nobody meeting the same team twice,
+    then the top eight in a knockout. <code>league.js</code> runs the lot.
+    Team 0 is always yours; the others are referred to by their index
+    everywhere, which keeps results and tables small.
+  </p>
+
+  <h2>Fixtures with the circle method</h2>
+  <p>
+    How do you pair sixteen teams so that in every round everyone plays
+    exactly once, and no pair meets twice? There's a lovely old trick:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/league.js">
+    // Circle-method round robin for an even number of teams: every round is a
+    // full set of pairings and nobody meets the same team twice.
+    export function roundRobin(count) {
+      const ids = Array.from({ length: count }, (_, i) => i);
+      const rounds = [];
+      for (let r = 0; r < count - 1; r += 1) {
+        const pairs = [];
+        for (let i = 0; i < count / 2; i += 1) {
+          const a = ids[i];
+          const b = ids[count - 1 - i];
+          pairs.push(r % 2 === 0 ? [a, b] : [b, a]);
+        }
+        rounds.push(pairs);
+        // Keep the first team fixed and turn the rest one step.
+        ids.splice(1, 0, ids.pop());
+      }
+      return rounds;
+    }
+  </script>
+  <p>
+    Picture the teams sitting round a table in two rows facing each
+    other: first with last, second with second-to-last, and so on. Then
+    everyone except team 0 shuffles one seat along
+    (<code>ids.pop()</code> takes the last, <code>splice(1, 0, ...)</code>
+    puts it in at position 1). After <code>count - 1</code> rounds, every
+    pair has faced each other exactly once. Swapping
+    <code>[a, b]</code> to <code>[b, a]</code> on odd rounds shares out
+    home and away games.
+  </p>
+  <script type="text/plain" data-file="js/homegrown/league.js">
+    export function makeSchedule(rng, count = 16) {
+      const order = [0, ...shuffle(rng, Array.from({ length: count - 1 }, (_, i) => i + 1))];
+      const rounds = shuffle(rng, roundRobin(count)).slice(0, gamesPerSeason);
+      return rounds.map((pairs) => pairs.map(([a, b]) => [order[a], order[b]]));
+    }
+  </script>
+  <p>
+    A full round robin of sixteen teams is fifteen rounds; a season is
+    ten. So the game shuffles the rounds and keeps ten, and shuffles which
+    real team sits in which seat, so every season you meet a different
+    ten opponents in a different order. Shuffling seats can't break the
+    "nobody twice" promise: it just renames the teams.
+  </p>
+
+  <h2>The table, sorted with tiebreaks</h2>
+  <script type="text/plain" data-file="js/homegrown/league.js">
+    return rows.sort((a, b) => b.w - a.w || b.diff - a.diff || b.pf - a.pf || a.index - b.index);
+  </script>
+  <p>
+    A sort compare function returns a negative number if <code>a</code>
+    goes first, positive if <code>b</code> does, and 0 if they're level.
+    <code>||</code> is the trick here: if <code>b.w - a.w</code> is 0
+    (same wins), 0 is "falsy", so <code>||</code> moves on to the points
+    difference, then points scored, then the index as a last resort, so
+    the order is always the same. One line, four tiebreaks.
+  </p>
+
+  <h2>A bracket that builds itself</h2>
+  <script type="text/plain" data-file="js/homegrown/league.js">
+    // Bracket order: 1v8 and 4v5 meet in one semi, 2v7 and 3v6 in the other.
+    const firstRound = [[1, 8], [4, 5], [2, 7], [3, 6]];
+  </script>
+  <p>
+    The order of that list is the clever part. After each round, winners
+    of neighbouring matches (0 and 1, 2 and 3) meet in the next round:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/league.js">
+    const next = [];
+    for (let i = 0; i < round.length; i += 2) {
+      const one = round[i];
+      const two = round[i + 1];
+      next.push({
+        score: null,
+        seeds: [seedFor(one), seedFor(two)],
+        teams: [one.winner, two.winner],
+        winner: null,
+      });
+    }
+  </script>
+  <p>
+    Because 1v8 sits next to 4v5, the top seed can only meet the second
+    seed in the final, as in real tournaments. The same loop builds the
+    semi-finals from four matches and the final from two, so there's no
+    special code per round.
+  </p>
+
+  <h2>Awards from one helper</h2>
+  <p>
+    Five awards (MVP, Top Scorer, Top Rebounder, Top Playmaker, Defender of
+    the Year) all use one function: "find the best candidate by this
+    score".
+  </p>
+  <script type="text/plain" data-file="js/homegrown/league.js">
+    const best = (score) => {
+      return candidates.reduce((top, c) => (top && score(top) >= score(c) ? top : c), null);
+    };
+    ...
+    const mvpScore = (c) => c.ppg + 1.2 * c.rpg + 1.5 * c.apg + 2 * c.dpg + 12 * winPct[c.index];
+  </script>
+  <p>
+    Passing a <strong>function</strong> as the score means each award is
+    one line: <code>(c) =&gt; c.ppg</code> for Top Scorer,
+    <code>mvpScore</code> for the MVP, which blends every stat and how much
+    the player's team won. Only players who played at least five games are
+    candidates, so nobody wins on one lucky night.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>How many rounds does <code>roundRobin(16)</code> return?</p>
+      <ul>
+        <li>10</li>
+        <li data-right>15</li>
+        <li>16</li>
+      </ul>
+      <p class="why">Each team has 15 opponents, one a round. <code>makeSchedule</code> then keeps 10 of them.</p>
+    </div>
+    <div class="q">
+      <p>Two teams have 7 wins and a points difference of +30. What decides who's higher?</p>
+      <ul>
+        <li>Alphabetical order.</li>
+        <li data-right>Points scored, then index.</li>
+        <li>A random pick.</li>
+      </ul>
+      <p class="why">Wins and difference both give 0, so <code>||</code> moves on to <code>b.pf - a.pf</code>, and then the index.</p>
+    </div>
+    <div class="q">
+      <p>Why is the first round listed as 1v8, 4v5, 2v7, 3v6?</p>
+      <ul>
+        <li>It's the order the games are played.</li>
+        <li data-right>Neighbouring winners meet next, so seeds 1 and 2 can only meet in the final.</li>
+        <li>So seed 1 plays at home.</li>
+      </ul>
+      <p class="why">Pairs of neighbours make the next round, and this order keeps the top two seeds in different halves.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hoop-saves">
+  <p>
+    A career takes weeks, so saving matters. Homegrown Basketball keeps
+    three save slots per player in the browser's
+    <code>localStorage</code>, and for signed-in players, a copy in the
+    cloud.
+  </p>
+
+  <h2>A slot is one JSON string</h2>
+  <script type="text/plain" data-file="js/homegrown/save.js">
+    export const slotCount = 3;
+    export const saveVersion = 1;
+
+    export function slotKey(scope, slot) {
+      return `homegrown:${scope}:slot${slot}`;
+    }
+
+    export function writeSlot(storage, scope, slot, save, now = Date.now()) {
+      const stamped = { ...save, savedAt: now, slot, version: saveVersion };
+      try {
+        storage.setItem(slotKey(scope, slot), JSON.stringify(stamped));
+      } catch {
+        // Storage full or blocked: the game carries on unsaved.
+      }
+      return stamped;
+    }
+  </script>
+  <ul>
+    <li><strong>The key includes the player's username</strong> (<code>scope</code>), so two students sharing a computer don't overwrite each other's careers: <code>homegrown:sam:slot0</code> and <code>homegrown:alex:slot0</code>.</li>
+    <li><strong>The whole save is one object</strong>: the league with all sixteen teams, your player, the settings and your controls. <code>JSON.stringify</code> turns it into text, which is all <code>localStorage</code> can hold.</li>
+    <li><strong>Every save is stamped</strong> with <code>savedAt</code> (the time) and <code>version</code>. The time is how the cloud decides which copy is newer; the version lets a future update recognise old saves.</li>
+    <li><strong><code>storage</code> is a parameter</strong>, not <code>localStorage</code> directly, so node tests can pass a fake. And <code>now = Date.now()</code> as a default parameter means tests can pass a fixed time too.</li>
+    <li><strong><code>try</code> / <code>catch</code></strong>: storage can be full or blocked (some private browsing modes). The game shouldn't crash over a save, so it carries on.</li>
+  </ul>
+
+  <h2>Deleting leaves a tombstone</h2>
+  <script type="text/plain" data-file="js/homegrown/save.js">
+    export function deleteSlot(storage, scope, slot, now = Date.now()) {
+      try {
+        storage.setItem(slotKey(scope, slot), JSON.stringify({ deletedAt: now }));
+      } catch {
+        // Storage blocked: nothing to delete.
+      }
+    }
+
+    // The save in a slot, or null when it's empty or deleted.
+    export function readSlot(storage, scope, slot) {
+      const raw = readRaw(storage, slotKey(scope, slot));
+      if (!raw || raw.deletedAt || raw.version !== saveVersion) return null;
+      return raw;
+    }
+  </script>
+  <p>
+    Why not just <code>removeItem</code>? Because of the cloud. Suppose you
+    delete a career on the school computer. Next time you sign in at home,
+    the cloud still has the old copy. If the school computer's slot were
+    simply empty, the sync couldn't tell "deleted" from "never saved
+    here", and the old career would come back from the dead. A
+    <strong>tombstone</strong>, <code>{ deletedAt }</code>, is a record
+    that says "deleted, at this time". It takes part in the "newest wins"
+    comparison like any save, so a later delete beats an earlier save.
+  </p>
+
+  <h2>Merging with the cloud</h2>
+  <p>
+    The cloud rule is the same "newest <code>savedAt</code> wins" you met
+    in Tidesong, slot by slot, with one extra care:
+  </p>
+  <script type="text/plain" data-file="js/homegrown/cloud.js">
+    function mergeSlot(uid, slot, cloud, late) {
+      const local = readLocal(slot);
+      const localAt = local ? local.savedAt : -1;
+      const cloudAt = cloud ? Number(cloud.savedAt) || 0 : -1;
+      if (cloudAt > localAt) {
+        if (!late && slot !== slotInPlay()) {
+          writeLocal(slot, cloud);
+          pushed[slot] = content(cloud.data);
+        }
+        return;
+      }
+      if (local && localAt > cloudAt) send(uid, slot, local);
+    }
+  </script>
+  <ul>
+    <li><strong>Missing counts as -1</strong>, older than anything real, so a copy that exists only on one side always wins.</li>
+    <li><strong><code>slot !== slotInPlay()</code></strong>: never overwrite the career you're playing right now. If a slow cloud reply arrives mid-season, swapping your save underneath you would be a disaster.</li>
+    <li><strong><code>late</code></strong>: the slot list waits at most 10 seconds for the cloud. If the reply turns up after you've stopped waiting, it isn't allowed to change your slots behind your back.</li>
+    <li><strong><code>pushed</code></strong> remembers what was last sent, minus the <code>savedAt</code> stamp, so a save that didn't really change anything isn't uploaded again.</li>
+  </ul>
+
+  <div class="tip">
+    <strong>The whole build, in one sentence:</strong> the rules and the
+    live engine are plain functions over plain objects that never touch the
+    page, so a seeded generator, a court in feet, a shot meter, nine
+    computer players and a whole simulated league can all be tested in
+    node, while a thin page layer reads the controls, draws in perspective
+    and keeps three careers safe in the browser and the cloud.
+  </div>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Why does deleting a slot write <code>{ deletedAt }</code> instead of removing the key?</p>
+      <ul>
+        <li>Because <code>removeItem</code> doesn't exist.</li>
+        <li data-right>So the cloud sync can tell a recent delete from an empty slot, and the delete wins over older copies.</li>
+        <li>To keep a backup of the career.</li>
+      </ul>
+      <p class="why">A tombstone has a time, so it takes part in "newest wins". An empty slot has no time and would lose to the cloud's old copy.</p>
+    </div>
+    <div class="q">
+      <p>The cloud has a newer copy of the slot you're playing in right now. What happens?</p>
+      <ul>
+        <li>Your game is replaced with the cloud copy.</li>
+        <li data-right>Nothing: the slot in play is never overwritten by the sync.</li>
+        <li>Both copies are merged.</li>
+      </ul>
+      <p class="why"><code>slot !== slotInPlay()</code> protects the career that's open. Your next save will be newer anyway.</p>
+    </div>
+    <div class="q">
+      <p>Why does <code>writeSlot</code> take <code>storage</code> and <code>now</code> as parameters?</p>
+      <ul>
+        <li>Because <code>localStorage</code> is slow.</li>
+        <li data-right>So tests can pass a fake storage and a fixed time.</li>
+        <li>So it can save to two places at once.</li>
+      </ul>
+      <p class="why">The same idea as <code>rng</code> being a parameter: anything outside the function's control is handed in, so tests can control it.</p>
+    </div>
+  </div>
+</section>
+
+</main>
+</div>
+<script type="module" src="js/lessons.js"></script>
+</body>
+</html>

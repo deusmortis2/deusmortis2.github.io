@@ -37,6 +37,27 @@ export function saveCode(labId, code) {
   writeJson(codePrefix + labId, code);
 }
 
+// Set while a lab's code is running in the preview or the tests. If the
+// page is reloaded with it still set, that code never finished loading
+// (an endless loop, most likely), so it shouldn't be run again by itself.
+const runningKey = "arcadeTutorial.running";
+
+export function markRunning(labId) {
+  writeJson(runningKey, labId);
+}
+
+export function clearRunning() {
+  try {
+    localStorage.removeItem(runningKey);
+  } catch {
+    // Storage blocked: the mark was never saved either.
+  }
+}
+
+export function wasRunning(labId) {
+  return readJson(runningKey, null) === labId;
+}
+
 export function clearCode(labId) {
   try {
     localStorage.removeItem(codePrefix + labId);

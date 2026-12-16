@@ -1,6 +1,6 @@
 // Lab: catching fireflies in a jar, practising distance, circle overlap,
 // point-in-box and box-overlap checks, and splitting a list by a test.
-import { fn, sameList } from "./checks.js";
+import { expect, fn, sameList } from "./checks.js";
 
 const buttons = [
   { h: 20, w: 60, x: 10, y: 10 },
@@ -23,6 +23,41 @@ export default {
     function as a top-level <strong>function declaration</strong>. The
     preview uses <code>catchFireflies</code>: move the mouse over it to
     sweep the jar about.</p>`,
+  // A model answer, for check.html. Students never see it.
+  solution: {
+    css: "",
+    html: `<h1>Firefly Jar</h1>
+`,
+    js: `function distance(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+function circlesTouch(a, b) {
+  return distance(a, b) < a.r + b.r;
+}
+
+function pointInBox(point, box) {
+  return point.x >= box.x && point.x <= box.x + box.w &&
+    point.y >= box.y && point.y <= box.y + box.h;
+}
+
+function boxesOverlap(a, b) {
+  return a.x < b.x + b.w && b.x < a.x + a.w &&
+    a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+function buttonAt(buttons, point) {
+  return buttons.findIndex((box) => pointInBox(point, box));
+}
+
+function catchFireflies(jar, flies) {
+  return {
+    caught: flies.filter((fly) => circlesTouch(jar, fly)),
+    left: flies.filter((fly) => !circlesTouch(jar, fly)),
+  };
+}
+`,
+  },
   starter: {
     css: `body {
   margin: 0;
@@ -109,10 +144,18 @@ requestAnimationFrame(frame);
     {
       run: (t) => {
         const distance = fn(t, "distance");
-        return (
-          distance({ x: 0, y: 0 }, { x: 3, y: 4 }) === 5 &&
-          distance({ x: 10, y: 10 }, { x: 10, y: 10 }) === 0 &&
-          distance({ x: 1, y: 2 }, { x: -5, y: -6 }) === 10
+        const got = distance({ x: 0, y: 0 }, { x: 3, y: 4 });
+        expect(
+          got === 5,
+          `The distance from (0, 0) to (3, 4) should be 5, not ${got}.`,
+        );
+        expect(
+          distance({ x: 10, y: 10 }, { x: 10, y: 10 }) === 0,
+          "The distance from a point to itself should be 0.",
+        );
+        expect(
+          distance({ x: 1, y: 2 }, { x: -5, y: -6 }) === 10,
+          "The distance from (1, 2) to (-5, -6) should be 10.",
         );
       },
       text: "<code>distance</code> gives 5 between <code>(0, 0)</code> and <code>(3, 4)</code>, and works with negative coordinates.",
@@ -121,10 +164,16 @@ requestAnimationFrame(frame);
       run: (t) => {
         const circlesTouch = fn(t, "circlesTouch");
         const jar = { r: 20, x: 0, y: 0 };
-        return (
+        expect(
           circlesTouch(jar, { r: 6, x: 25, y: 0 }) === true &&
-          circlesTouch(jar, { r: 6, x: 30, y: 0 }) === false &&
-          circlesTouch({ r: 3, x: 10, y: 10 }, { r: 3, x: 13, y: 14 }) === true
+            circlesTouch({ r: 3, x: 10, y: 10 }, { r: 3, x: 13, y: 14 }) === true,
+          "Circles whose centres are closer than their radii added " +
+            "together should touch.",
+        );
+        expect(
+          circlesTouch(jar, { r: 6, x: 30, y: 0 }) === false,
+          "A circle 30 away from a jar of radius 20 (radius 6 itself) " +
+            "shouldn't touch it.",
         );
       },
       text: "<code>circlesTouch</code> is <code>true</code> when the centres are closer than the two radii added together.",
@@ -132,7 +181,11 @@ requestAnimationFrame(frame);
     {
       run: (t) => {
         const circlesTouch = fn(t, "circlesTouch");
-        return circlesTouch({ r: 2, x: 0, y: 0 }, { r: 3, x: 0, y: 5 }) === false;
+        expect(
+          circlesTouch({ r: 2, x: 0, y: 0 }, { r: 3, x: 0, y: 5 }) === false,
+          "Circles exactly r1 + r2 apart shouldn't count: use < rather " +
+            "than <=.",
+        );
       },
       text: "Circles that only just touch (distance exactly equal to the radii added together) don't count.",
     },
@@ -140,12 +193,20 @@ requestAnimationFrame(frame);
       run: (t) => {
         const pointInBox = fn(t, "pointInBox");
         const box = { h: 20, w: 60, x: 10, y: 40 };
-        return (
-          pointInBox({ x: 40, y: 50 }, box) === true &&
+        expect(
+          pointInBox({ x: 40, y: 50 }, box) === true,
+          "(40, 50) is inside the box { x: 10, y: 40, w: 60, h: 20 }.",
+        );
+        expect(
           pointInBox({ x: 10, y: 40 }, box) === true &&
-          pointInBox({ x: 70, y: 60 }, box) === true &&
+            pointInBox({ x: 70, y: 60 }, box) === true,
+          "Points exactly on the box's edges should count as inside: " +
+            "use <= and >=.",
+        );
+        expect(
           pointInBox({ x: 71, y: 50 }, box) === false &&
-          pointInBox({ x: 40, y: 39 }, box) === false
+            pointInBox({ x: 40, y: 39 }, box) === false,
+          "Points just outside the box shouldn't count.",
         );
       },
       text: "<code>pointInBox</code> counts points inside and on the edges, and nothing outside.",
@@ -154,11 +215,19 @@ requestAnimationFrame(frame);
       run: (t) => {
         const boxesOverlap = fn(t, "boxesOverlap");
         const a = { h: 10, w: 10, x: 0, y: 0 };
-        return (
-          boxesOverlap(a, { h: 10, w: 10, x: 5, y: 5 }) === true &&
+        expect(
+          boxesOverlap(a, { h: 10, w: 10, x: 5, y: 5 }) === true,
+          "Boxes that cross over each other should overlap.",
+        );
+        expect(
           boxesOverlap(a, { h: 2, w: 2, x: 4, y: 4 }) === true &&
-          boxesOverlap({ h: 2, w: 2, x: 4, y: 4 }, a) === true &&
-          boxesOverlap(a, { h: 10, w: 10, x: 20, y: 0 }) === false
+            boxesOverlap({ h: 2, w: 2, x: 4, y: 4 }, a) === true,
+          "A small box entirely inside a big one should overlap, whichever " +
+            "order they're given in.",
+        );
+        expect(
+          boxesOverlap(a, { h: 10, w: 10, x: 20, y: 0 }) === false,
+          "Boxes far apart shouldn't overlap.",
         );
       },
       text: "<code>boxesOverlap</code> finds overlapping boxes, including one box entirely inside another.",
@@ -167,10 +236,14 @@ requestAnimationFrame(frame);
       run: (t) => {
         const boxesOverlap = fn(t, "boxesOverlap");
         const a = { h: 10, w: 10, x: 0, y: 0 };
-        return (
+        expect(
           boxesOverlap(a, { h: 10, w: 10, x: 10, y: 0 }) === false &&
-          boxesOverlap(a, { h: 10, w: 10, x: 0, y: 10 }) === false &&
-          boxesOverlap(a, { h: 10, w: 10, x: 5, y: 30 }) === false
+            boxesOverlap(a, { h: 10, w: 10, x: 0, y: 10 }) === false,
+          "Boxes that only share an edge shouldn't overlap: use strict <.",
+        );
+        expect(
+          boxesOverlap(a, { h: 10, w: 10, x: 5, y: 30 }) === false,
+          "Boxes must overlap up and down as well as sideways.",
         );
       },
       text: "Boxes that share only an edge, or overlap sideways but not up and down, don't overlap.",
@@ -178,11 +251,15 @@ requestAnimationFrame(frame);
     {
       run: (t) => {
         const buttonAt = fn(t, "buttonAt");
-        return (
+        expect(
           buttonAt(buttons, { x: 30, y: 15 }) === 0 &&
-          buttonAt(buttons, { x: 30, y: 75 }) === 2 &&
+            buttonAt(buttons, { x: 30, y: 75 }) === 2,
+          "buttonAt should return the index of the button under the point.",
+        );
+        expect(
           buttonAt(buttons, { x: 30, y: 35 }) === -1 &&
-          buttonAt(buttons, { x: 200, y: 15 }) === -1
+            buttonAt(buttons, { x: 200, y: 15 }) === -1,
+          "buttonAt should return -1 when no button is under the point.",
         );
       },
       text: "<code>buttonAt</code> returns the index of the button under the point, or <code>-1</code>.",
@@ -197,10 +274,17 @@ requestAnimationFrame(frame);
           { r: 4, x: 0, y: 40 },
         ];
         const result = catchFireflies({ r: 18, x: 0, y: 0 }, flies);
-        return (
-          sameList(result.caught, [flies[0], flies[2]]) &&
-          sameList(result.left, [flies[1], flies[3]]) &&
-          result.caught[0] === flies[0]
+        expect(
+          sameList(result?.caught, [flies[0], flies[2]]),
+          "caught should hold the 1st and 3rd flies, in that order.",
+        );
+        expect(
+          sameList(result.left, [flies[1], flies[3]]),
+          "left should hold the 2nd and 4th flies, in that order.",
+        );
+        expect(
+          result.caught[0] === flies[0],
+          "Put the fly objects themselves in the arrays, not copies.",
         );
       },
       text: "<code>catchFireflies</code> splits the flies into <code>caught</code> and <code>left</code>, keeping their order.",
@@ -211,16 +295,16 @@ requestAnimationFrame(frame);
         const flies = [{ r: 4, x: 5, y: 5 }, { r: 4, x: 90, y: 90 }];
         const result = catchFireflies({ r: 18, x: 0, y: 0 }, flies);
         const none = catchFireflies({ r: 18, x: 0, y: 0 }, []);
-        return (
-          flies.length === 2 &&
-          result.caught !== flies &&
-          result.left !== flies &&
-          none.caught.length === 0 &&
-          none.left.length === 0
+        expect(
+          flies.length === 2 && result.caught !== flies && result.left !== flies,
+          "catchFireflies should return new arrays and leave flies alone.",
+        );
+        expect(
+          none.caught.length === 0 && none.left.length === 0,
+          "With no flies, caught and left should both be empty arrays.",
         );
       },
       text: "<code>catchFireflies</code> returns new arrays, leaves <code>flies</code> unchanged, and copes with an empty meadow.",
     },
   ],
-  title: "Firefly Jar",
 };

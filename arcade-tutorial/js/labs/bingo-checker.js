@@ -1,7 +1,7 @@
 // Lab: bingo line checking, practising the same tools as winnerOf and
 // emptyCells: a list of lines as data, find, every, flatMap, and pure
 // functions that never change their input.
-import { fn, sameList } from "./checks.js";
+import { expect, fn, sameList } from "./checks.js";
 
 function card(marks) {
   const cells = Array(25).fill(false);
@@ -26,6 +26,30 @@ export default {
     Write each one as a <strong>function declaration</strong> at the top
     level of script.js (<code>function bingoLines() { ... }</code>) so the
     tests can find it. The preview is yours to experiment in.</p>`,
+  // A model answer, for check.html. Students never see it.
+  solution: {
+    css: "",
+    html: `<h1>Bingo Checker</h1>
+`,
+    js: `function bingoLines() {
+  const lines = [];
+  for (let r = 0; r < 5; r += 1) {
+    lines.push([0, 1, 2, 3, 4].map((c) => r * 5 + c));
+    lines.push([0, 1, 2, 3, 4].map((c) => c * 5 + r));
+  }
+  lines.push([0, 6, 12, 18, 24], [4, 8, 12, 16, 20]);
+  return lines;
+}
+
+function winningLine(marked) {
+  return bingoLines().find((line) => line.every((i) => marked[i])) ?? null;
+}
+
+function unmarked(marked) {
+  return marked.flatMap((on, i) => (on ? [] : [i]));
+}
+`,
+  },
   starter: {
     css: "",
     html: `<h1>Bingo Checker</h1>
@@ -54,10 +78,14 @@ function unmarked(marked) {
     {
       run: (t) => {
         const lines = fn(t, "bingoLines")();
-        return (
-          Array.isArray(lines) &&
-          lines.length === 12 &&
-          lines.every((line) => Array.isArray(line) && line.length === 5)
+        expect(
+          Array.isArray(lines) && lines.length === 12,
+          `bingoLines() should return an array of 12 lines, but it ` +
+            `returned ${JSON.stringify(lines)?.slice(0, 60)}.`,
+        );
+        expect(
+          lines.every((line) => Array.isArray(line) && line.length === 5),
+          "Every line should be an array of 5 square numbers.",
         );
       },
       text: "<code>bingoLines()</code> returns 12 lines of 5 squares each.",
@@ -65,10 +93,11 @@ function unmarked(marked) {
     {
       run: (t) => {
         const lines = fn(t, "bingoLines")();
-        return [0, 1, 2, 3, 4].every((r) => {
+        [0, 1, 2, 3, 4].forEach((r) => {
           const row = [0, 1, 2, 3, 4].map((c) => r * 5 + c);
           const col = [0, 1, 2, 3, 4].map((c) => c * 5 + r);
-          return hasLine(lines, row) && hasLine(lines, col);
+          expect(hasLine(lines, row), `Row [${row}] is missing.`);
+          expect(hasLine(lines, col), `Column [${col}] is missing.`);
         });
       },
       text: "It includes every row (like <code>[5, 6, 7, 8, 9]</code>) and every column (like <code>[2, 7, 12, 17, 22]</code>).",
@@ -76,18 +105,29 @@ function unmarked(marked) {
     {
       run: (t) => {
         const lines = fn(t, "bingoLines")();
-        return hasLine(lines, [0, 6, 12, 18, 24]) &&
-          hasLine(lines, [4, 8, 12, 16, 20]);
+        expect(
+          hasLine(lines, [0, 6, 12, 18, 24]),
+          "The diagonal [0, 6, 12, 18, 24] is missing.",
+        );
+        expect(
+          hasLine(lines, [4, 8, 12, 16, 20]),
+          "The diagonal [4, 8, 12, 16, 20] is missing.",
+        );
       },
       text: "It includes both diagonals: <code>[0, 6, 12, 18, 24]</code> and <code>[4, 8, 12, 16, 20]</code>.",
     },
     {
       run: (t) => {
         const winningLine = fn(t, "winningLine");
-        return (
-          winningLine(card([])) === null &&
+        expect(
+          winningLine(card([])) === null,
+          "winningLine should return null for an empty card.",
+        );
+        expect(
           winningLine(card([10, 11, 12, 13])) === null &&
-          winningLine(card([0, 1, 2, 3, 9, 14, 19])) === null
+            winningLine(card([0, 1, 2, 3, 9, 14, 19])) === null,
+          "winningLine should return null when no line is fully marked " +
+            "(4 out of 5 isn't a bingo).",
         );
       },
       text: "<code>winningLine</code> returns <code>null</code> for an empty card and for cards with only near-misses.",
@@ -95,16 +135,24 @@ function unmarked(marked) {
     {
       run: (t) => {
         const line = fn(t, "winningLine")(card([3, 1, 6, 11, 16, 21, 24]));
-        return Array.isArray(line) &&
-          sameList([...line].sort((a, b) => a - b), [1, 6, 11, 16, 21]);
+        expect(
+          Array.isArray(line) &&
+            sameList([...line].sort((a, b) => a - b), [1, 6, 11, 16, 21]),
+          `With column 1 marked, expected [1, 6, 11, 16, 21], got ` +
+            `${JSON.stringify(line)}.`,
+        );
       },
       text: "With column 1 marked (plus some other squares), it returns <code>[1, 6, 11, 16, 21]</code>.",
     },
     {
       run: (t) => {
         const line = fn(t, "winningLine")(card([4, 8, 12, 16, 20]));
-        return Array.isArray(line) &&
-          sameList([...line].sort((a, b) => a - b), [4, 8, 12, 16, 20]);
+        expect(
+          Array.isArray(line) &&
+            sameList([...line].sort((a, b) => a - b), [4, 8, 12, 16, 20]),
+          `Expected the diagonal [4, 8, 12, 16, 20], got ` +
+            `${JSON.stringify(line)}.`,
+        );
       },
       text: "It finds the diagonal from the top right to the bottom left.",
     },
@@ -113,9 +161,14 @@ function unmarked(marked) {
         const unmarked = fn(t, "unmarked");
         const most = Array.from({ length: 25 }, (_, i) => i)
           .filter((i) => ![0, 7, 24].includes(i));
-        return (
-          sameList(unmarked(card(most)), [0, 7, 24]) &&
-          sameList(unmarked(card(Array.from({ length: 25 }, (_, i) => i))), [])
+        const result = unmarked(card(most));
+        expect(
+          sameList(result, [0, 7, 24]),
+          `Expected [0, 7, 24], got ${JSON.stringify(result)}.`,
+        );
+        expect(
+          sameList(unmarked(card(Array.from({ length: 25 }, (_, i) => i))), []),
+          "A full card has no unmarked squares, so expect [].",
         );
       },
       text: "<code>unmarked</code> returns the unmarked squares in order (<code>[0, 7, 24]</code>), and <code>[]</code> for a full card.",
@@ -126,10 +179,13 @@ function unmarked(marked) {
         const before = JSON.stringify(source);
         fn(t, "winningLine")(source);
         fn(t, "unmarked")(source);
-        return JSON.stringify(source) === before;
+        expect(
+          JSON.stringify(source) === before,
+          "The card changed. Make new arrays instead of changing the one " +
+            "you're given.",
+        );
       },
       text: "Neither function changes the card it's given.",
     },
   ],
-  title: "Bingo Checker",
 };

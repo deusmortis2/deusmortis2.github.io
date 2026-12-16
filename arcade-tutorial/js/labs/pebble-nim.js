@@ -1,19 +1,6 @@
 // Lab: a perfect (and imperfect) opponent for a pebble game, practising
 // recursion, max/min search and the tic-tac-toe CPU's deliberate mistakes.
-import { fn, sameList } from "./checks.js";
-
-// A fake Math.random that hands out the given numbers in order.
-function sequence(...values) {
-  let i = 0;
-  return () => {
-    const value = values[i];
-    i += 1;
-    if (value === undefined) {
-      throw new Error("random() was called more times than expected.");
-    }
-    return value;
-  };
-}
+import { expect, fn, sameList, sequence } from "./checks.js";
 
 export default {
   firstTab: "js",
@@ -27,6 +14,40 @@ export default {
     a top-level <strong>function declaration</strong> so the tests can find
     it. Building a playable page is a bonus; the tests only check the
     functions.</p>`,
+  // A model answer, for check.html. Students never see it.
+  solution: {
+    css: "",
+    html: `<h1>Pebbles</h1>
+`,
+    js: `function legalTakes(pebbles) {
+  return [1, 2, 3].filter((take) => take <= pebbles);
+}
+
+function outcome(pebbles, cpuToMove) {
+  if (pebbles === 0) return cpuToMove ? -1 : 1;
+  const results = legalTakes(pebbles).map((take) => {
+    return outcome(pebbles - take, !cpuToMove);
+  });
+  return cpuToMove ? Math.max(...results) : Math.min(...results);
+}
+
+function bestTakes(pebbles) {
+  const scored = legalTakes(pebbles).map((take) => {
+    return { score: outcome(pebbles - take, false), take };
+  });
+  const best = Math.max(...scored.map((s) => s.score));
+  return scored.filter((s) => s.score === best).map((s) => s.take);
+}
+
+function cpuTake(pebbles, mistakeChance, random = Math.random) {
+  const best = bestTakes(pebbles);
+  const worse = legalTakes(pebbles).filter((take) => !best.includes(take));
+  const blunder = random() < mistakeChance && worse.length > 0;
+  const options = blunder ? worse : best;
+  return options[Math.floor(random() * options.length)];
+}
+`,
+  },
   starter: {
     css: "",
     html: `<h1>Pebbles</h1>
@@ -57,11 +78,15 @@ function cpuTake(pebbles, mistakeChance, random = Math.random) {
     {
       run: (t) => {
         const legalTakes = fn(t, "legalTakes");
-        return (
-          sameList(legalTakes(10), [1, 2, 3]) &&
-          sameList(legalTakes(3), [1, 2, 3]) &&
-          sameList(legalTakes(2), [1, 2]) &&
-          sameList(legalTakes(1), [1])
+        [[10, [1, 2, 3]], [3, [1, 2, 3]], [2, [1, 2]], [1, [1]]].forEach(
+          ([pile, want]) => {
+            const got = legalTakes(pile);
+            expect(
+              sameList(got, want),
+              `legalTakes(${pile}) should be [${want}], not ` +
+                `${JSON.stringify(got)}.`,
+            );
+          },
         );
       },
       text: "<code>legalTakes</code> gives <code>[1, 2, 3]</code> for big piles, <code>[1, 2]</code> for 2 and <code>[1]</code> for 1.",
@@ -69,28 +94,42 @@ function cpuTake(pebbles, mistakeChance, random = Math.random) {
     {
       run: (t) => {
         const outcome = fn(t, "outcome");
-        return outcome(0, true) === -1 && outcome(0, false) === 1;
+        expect(
+          outcome(0, true) === -1,
+          "outcome(0, true) should be -1: the other player took the last " +
+            "pebble.",
+        );
+        expect(
+          outcome(0, false) === 1,
+          "outcome(0, false) should be 1: the CPU took the last pebble.",
+        );
       },
       text: "An empty pile is a finished game: <code>outcome(0, true)</code> is <code>-1</code> (the other player took the last pebble) and <code>outcome(0, false)</code> is <code>1</code>.",
     },
     {
       run: (t) => {
         const outcome = fn(t, "outcome");
-        return (
-          outcome(1, true) === 1 &&
-          outcome(3, true) === 1 &&
-          outcome(4, true) === -1 &&
-          outcome(4, false) === 1 &&
-          outcome(5, false) === -1
-        );
+        [[1, true, 1], [3, true, 1], [4, true, -1], [4, false, 1], [5, false, -1]]
+          .forEach(([pile, cpu, want]) => {
+            const got = outcome(pile, cpu);
+            expect(
+              got === want,
+              `outcome(${pile}, ${cpu}) should be ${want}, not ${got}.`,
+            );
+          });
       },
       text: "<code>outcome</code> scores small piles correctly for both players.",
     },
     {
       run: (t) => {
         const outcome = fn(t, "outcome");
-        return Array.from({ length: 16 }, (_, i) => i + 1).every((n) => {
-          return outcome(n, true) === (n % 4 === 0 ? -1 : 1);
+        Array.from({ length: 16 }, (_, i) => i + 1).forEach((n) => {
+          const want = n % 4 === 0 ? -1 : 1;
+          const got = outcome(n, true);
+          expect(
+            got === want,
+            `outcome(${n}, true) should be ${want}, not ${got}.`,
+          );
         });
       },
       text: "From 1 to 16 pebbles, the CPU to move loses exactly when the pile is a multiple of 4.",
@@ -98,25 +137,40 @@ function cpuTake(pebbles, mistakeChance, random = Math.random) {
     {
       run: (t) => {
         const bestTakes = fn(t, "bestTakes");
-        return (
-          sameList(bestTakes(5), [1]) &&
-          sameList(bestTakes(6), [2]) &&
-          sameList(bestTakes(7), [3]) &&
-          sameList(bestTakes(13), [1])
-        );
+        [[5, [1]], [6, [2]], [7, [3]], [13, [1]]].forEach(([pile, want]) => {
+          const got = bestTakes(pile);
+          expect(
+            sameList(got, want),
+            `bestTakes(${pile}) should be [${want}], not ` +
+              `${JSON.stringify(got)}.`,
+          );
+        });
       },
       text: "<code>bestTakes</code> finds the one winning take: 5 → <code>[1]</code>, 6 → <code>[2]</code>, 7 → <code>[3]</code>, 13 → <code>[1]</code>.",
     },
     {
-      run: (t) => sameList(fn(t, "bestTakes")(8), [1, 2, 3]),
+      run: (t) => {
+        const got = fn(t, "bestTakes")(8);
+        expect(
+          sameList(got, [1, 2, 3]),
+          `bestTakes(8) should be [1, 2, 3], not ${JSON.stringify(got)}. ` +
+            "Keep every take that ties for the best outcome.",
+        );
+      },
       text: "When every take loses, they're all equally best: <code>bestTakes(8)</code> is <code>[1, 2, 3]</code>.",
     },
     {
       run: (t) => {
         const cpuTake = fn(t, "cpuTake");
-        return (
-          cpuTake(5, 0.2, sequence(0.5, 0.9)) === 1 &&
-          cpuTake(6, 0, sequence(0, 0.99)) === 2
+        expect(
+          cpuTake(5, 0.2, sequence(0.5, 0.9)) === 1,
+          "With a first roll of 0.5 (no blunder), cpuTake(5, 0.2) should " +
+            "play the best take, 1.",
+        );
+        expect(
+          cpuTake(6, 0, sequence(0, 0.99)) === 2,
+          "With a mistakeChance of 0, cpuTake(6, 0) should never blunder: " +
+            "expected 2.",
         );
       },
       text: "Without a blunder, <code>cpuTake</code> plays a best take.",
@@ -124,25 +178,40 @@ function cpuTake(pebbles, mistakeChance, random = Math.random) {
     {
       run: (t) => {
         const cpuTake = fn(t, "cpuTake");
-        return (
+        expect(
           cpuTake(5, 0.2, sequence(0.1, 0.99)) === 3 &&
-          cpuTake(5, 0.2, sequence(0.1, 0)) === 2
+            cpuTake(5, 0.2, sequence(0.1, 0)) === 2,
+          "On a blunder from 5 pebbles, the options are the worse takes " +
+            "[2, 3], and the second roll picks one: 0.99 gives 3, 0 gives 2.",
         );
       },
       text: "On a blunder (first <code>random()</code> below <code>mistakeChance</code>), it picks from the worse takes using the second <code>random()</code>.",
     },
     {
-      run: (t) => fn(t, "cpuTake")(8, 1, sequence(0, 0.5)) === 2,
+      run: (t) => {
+        const got = fn(t, "cpuTake")(8, 1, sequence(0, 0.5));
+        expect(
+          got === 2,
+          `cpuTake(8, 1, ...) should fall back to the best takes and pick 2, ` +
+            `not ${got}.`,
+        );
+      },
       text: "If there are no worse takes, a blunder falls back to the best ones: <code>cpuTake(8, 1, ...)</code> with a second roll of 0.5 is 2.",
     },
     {
       run: (t) => {
         const startedAt = performance.now();
         const best = fn(t, "bestTakes")(21);
-        return sameList(best, [1]) && performance.now() - startedAt < 2000;
+        expect(
+          sameList(best, [1]),
+          `bestTakes(21) should be [1], not ${JSON.stringify(best)}.`,
+        );
+        expect(
+          performance.now() - startedAt < 2000,
+          "bestTakes(21) took over two seconds.",
+        );
       },
       text: "<code>bestTakes(21)</code> is <code>[1]</code> and takes under two seconds.",
     },
   ],
-  title: "Pebble Nim",
 };

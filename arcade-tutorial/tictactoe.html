@@ -19,16 +19,13 @@
 </header>
 <div class="lesson-layout">
 <nav class="sidebar" aria-label="Lessons in this course">
-  <h2>COURSE 2: TIC-TAC-TOE</h2>
+  <h2></h2>
   <ol class="steps"></ol>
 </nav>
 <main class="lesson">
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="ttt-page">
-  <header><p>Course 2 · Lesson 1</p></header>
-  <h1>The Game Page</h1>
-
   <p>
     Have a game first: <a href="../arcade/tictactoe.html">play tic-tac-toe</a>
     on your site's free arcade. Then look at what the page is made of.
@@ -133,9 +130,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="ttt-css">
-  <header><p>Course 2 · Lesson 2</p></header>
-  <h1>Styling the Board</h1>
-
   <script type="text/plain" data-lang="css" data-file="css/retro.css">
     .board {
       display: grid;
@@ -263,9 +257,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="ttt-state">
-  <header><p>Course 2 · Lesson 3</p></header>
-  <h1>The Game's State</h1>
-
   <p>
     A game's <strong>state</strong> is everything you'd need to write down
     to pause it and carry on later. For tic-tac-toe that's not much, and
@@ -366,9 +357,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="ttt-build">
-  <header><p>Course 2 · Lesson 4</p></header>
-  <h1>Building the Board with JavaScript</h1>
-
   <script type="text/plain" data-file="js/tictactoe.js">
     const boardEl = document.getElementById("board");
 
@@ -456,9 +444,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="ttt-render">
-  <header><p>Course 2 · Lesson 5</p></header>
-  <h1>Drawing State to the Screen</h1>
-
   <p>
     This is the most important idea in the game. The <code>board</code>
     array is the truth. The buttons on screen are just a picture of it. One
@@ -556,9 +541,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="ttt-win">
-  <header><p>Course 2 · Lesson 6</p></header>
-  <h1>Finding a Winner</h1>
-
   <h2>Which squares are free?</h2>
   <script type="text/plain" data-file="js/tictactoe.js">
     function emptyCells(cells) {
@@ -656,9 +638,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="ttt-turns">
-  <header><p>Course 2 · Lesson 7</p></header>
-  <h1>Taking Turns with async/await</h1>
-
   <h2>Waiting without freezing</h2>
   <script type="text/plain" data-file="js/tictactoe.js">
     const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -758,9 +737,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="ttt-minimax">
-  <header><p>Course 2 · Lesson 8</p></header>
-  <h1>Minimax: a CPU That Looks Ahead</h1>
-
   <p>
     How does the CPU choose a square? It plays out <em>every possible rest
     of the game</em> in its head, and picks the move that turns out best
@@ -875,9 +851,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="ttt-mistakes">
-  <header><p>Course 2 · Lesson 9</p></header>
-  <h1>Making the CPU Beatable</h1>
-
   <p>
     A perfect tic-tac-toe player can never lose. The best you could ever do
     against it is a draw, which isn't much fun. So the arcade's CPU makes
@@ -959,9 +932,6 @@
 
 <!-- ============================================================ -->
 <section class="lesson-body" id="ttt-rounds">
-  <header><p>Course 2 · Lesson 10</p></header>
-  <h1>Ending a Round and the Question Gate</h1>
-
   <h2>Ending a round</h2>
   <script type="text/plain" data-file="js/tictactoe.js">
     // Shows the result, then a question that must be solved before the next

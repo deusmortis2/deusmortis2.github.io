@@ -1,0 +1,2206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
+<link rel="stylesheet" href="css/tutorial.css">
+<title>Homegrown Soccer | Arcade Tutorial</title>
+</head>
+<body data-course="soccer">
+<header class="topbar">
+  <a class="brand" href="index.html">ARCADE TUTORIAL</a>
+  <nav>
+    <a href="../arcade/soccer.html">Play Homegrown Soccer</a>
+    <a href="index.html">Course map</a>
+  </nav>
+</header>
+<div class="lesson-layout">
+<nav class="sidebar" aria-label="Lessons in this course">
+  <h2></h2>
+  <ol class="steps"></ol>
+</nav>
+<main class="lesson">
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="soccer-page">
+  <p>
+    Homegrown Soccer is a full eleven-a-side football game: sixteen
+    invented clubs, a league and a cup, transfers, a manager career, and a
+    live match where you control one player at a time while the computer
+    runs the other twenty-one. Have a go first:
+    <a href="../arcade/soccer.html">play Homegrown Soccer</a>. Then look
+    at the page that holds it all, <code>soccer.html</code>. Trimmed down,
+    the body looks like this:
+  </p>
+  <script type="text/plain" data-lang="html" data-file="soccer.html">
+    <main class="screen sc-screen">
+      <h1 class="heading sc-title" id="sc-title">HOMEGROWN SOCCER</h1>
+
+      <section id="menu" class="sc-view" hidden>
+        <p class="subtitle">SIXTEEN CLUBS. ONE LEAGUE. YOUR DUGOUT.</p>
+        <div class="sc-menu">
+          <button id="menu-quick" class="btn" type="button">Quick match</button>
+          <button id="menu-career" class="btn" type="button">Manager career</button>
+          ...
+        </div>
+      </section>
+
+      <section id="quick" class="sc-view" hidden></section>
+      <section id="slots" class="sc-view" hidden></section>
+      <section id="hub" class="sc-view" hidden></section>
+
+      <section id="game" class="sc-view sc-game" hidden>
+        <div class="sc-canvas-wrap">
+          <canvas id="pitch" width="384" height="216" class="sc-canvas" aria-label="Football match"></canvas>
+          <div id="pause" class="sc-pause" hidden>
+            <div id="pause-panel" class="panel sc-pause-panel"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="post" class="sc-view" hidden></section>
+      ...
+    </main>
+    <script type="module" src="js/soccer/main.js"><\/script>
+  </script>
+
+  <h2>Things to notice</h2>
+  <ul>
+    <li><strong>Every screen is a <code>&lt;section&gt;</code></strong> with the class <code>sc-view</code>, and they all start <code>hidden</code>. The menu, the career hub, the match, the results: only one is shown at a time.</li>
+    <li><strong>Most sections are empty.</strong> The hub, the squad list and the transfer market are built by JavaScript when you open them, because they depend on your save.</li>
+    <li><strong>The match is one small canvas.</strong> It's only 384 by 216 pixels. CSS stretches it to the width of the page with <code>image-rendering: pixelated</code>, so every pixel becomes a crisp square block instead of a blur. That's the 16-bit look for free.</li>
+    <li><strong>The pause menu is HTML over the canvas.</strong> Buttons and lists are far easier to build with elements than to draw by hand.</li>
+    <li><strong>One script tag.</strong> <code>main.js</code> is a module, and it <code>import</code>s the other forty-odd files itself.</li>
+  </ul>
+
+  <h2>Switching screens</h2>
+  <p>
+    <code>main.js</code> builds one object, <code>app</code>, that every
+    screen is handed. Showing a screen is a loop over the section ids:
+  </p>
+  <script type="text/plain" data-file="js/soccer/main.js">
+    const views = ["menu", "quick", "slots", "newcareer", "hub", "game", "post", "season", "controls", "settings"];
+
+    app.show = (view) => {
+      for (const id of views) $(id).hidden = id !== view;
+      $("sc-title").hidden = view === "game";
+      window.scrollTo(0, 0);
+    };
+  </script>
+  <p>
+    <code>$(id).hidden = id !== view</code> hides every section except
+    the one asked for. (<code>$</code> is a two-line helper in
+    <code>dom.js</code> for <code>document.getElementById</code>.) The big
+    title is hidden during a match so the pitch gets the room.
+  </p>
+
+  <h2>A table of destinations</h2>
+  <p>
+    Screens need to send you to other screens: the menu opens the quick
+    match setup, the match opens the results, the results go back to the
+    hub. If <code>screen-menu.js</code> imported <code>screen-match.js</code>,
+    which imported <code>screen-post.js</code>, which imported
+    <code>screen-hub.js</code>, which imported the menu again, you'd have a
+    tangle of <em>circular imports</em>. Instead, <code>main.js</code>
+    imports every screen once and lists them on <code>app.go</code>:
+  </p>
+  <script type="text/plain" data-file="js/soccer/main.js">
+    app.go = {
+      controls: (back) => showControls(app, back),
+      hub: (tab) => showHub(app, tab),
+      match: (setup) => showMatch(app, setup),
+      menu: () => showMenu(app),
+      post: (report) => showPost(app, report),
+      quick: () => showQuick(app),
+      // ...
+    };
+  </script>
+  <p>A screen only needs <code>app</code>. Here's the whole main menu:</p>
+  <script type="text/plain" data-file="js/soccer/screen-menu.js">
+    export function showMenu(app) {
+      app.career = null;
+      app.slot = -1;
+      $("menu-quick").onclick = () => app.go.quick();
+      $("menu-career").onclick = () => app.go.slots();
+      $("menu-controls").onclick = () => app.go.controls(() => app.go.menu());
+      $("menu-settings").onclick = () => app.go.settings(() => app.go.menu());
+      app.show("menu");
+    }
+  </script>
+  <ul>
+    <li><strong><code>onclick =</code> rather than <code>addEventListener</code>.</strong> The menu is shown many times. Assigning <code>onclick</code> replaces the old handler each time; <code>addEventListener</code> would stack up a new one on every visit, and one click would fire them all.</li>
+    <li><strong>A screen can say where "back" goes.</strong> The controls screen is reached from the menu and from the pause menu, so it's handed a function to call when you leave: <code>() =&gt; app.go.menu()</code> here.</li>
+  </ul>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>How does the game draw a 384 by 216 canvas across a big screen without it going blurry?</p>
+      <ul>
+        <li>It redraws the canvas at the screen's full resolution.</li>
+        <li data-right>CSS stretches it with <code>image-rendering: pixelated</code>, so each pixel becomes a sharp square.</li>
+        <li>It uses a separate canvas for every player.</li>
+      </ul>
+      <p class="why">The canvas stays small (cheap to draw); the browser scales it up without smoothing.</p>
+    </div>
+    <div class="q">
+      <p>Why do screens call <code>app.go.hub()</code> instead of importing <code>showHub</code> themselves?</p>
+      <ul>
+        <li>Imports are slower than function calls.</li>
+        <li data-right>To avoid screens importing each other in a circle; <code>main.js</code> imports them all once.</li>
+        <li>So the hub can't be opened from the menu.</li>
+      </ul>
+      <p class="why">Only <code>main.js</code> knows about every screen; the screens just know <code>app</code>.</p>
+    </div>
+    <div class="q">
+      <p>What does <code>$(id).hidden = id !== view</code> do for the section whose id <em>is</em> <code>view</code>?</p>
+      <ul>
+        <li>Hides it.</li>
+        <li data-right>Shows it, because <code>id !== view</code> is <code>false</code>.</li>
+        <li>Removes it from the page.</li>
+      </ul>
+      <p class="why">Every other section gets <code>hidden = true</code>; the chosen one gets <code>hidden = false</code>.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="soccer-split">
+  <p>
+    The <code>js/soccer/</code> folder holds about forty-five files. The
+    most important design choice in the whole game is how they're split.
+    Most of them never touch the page at all:
+  </p>
+  <ul>
+    <li><strong>Rules</strong>: players and their ratings, formations, kits, fouls and cards, offside, the league table, the cup, transfers, ageing, saves. Plain functions that take data and return data.</li>
+    <li><strong>The match engine</strong>: the ball, kicks, tackles, keepers, the team AI, the referee and the match loop. It moves numbers around (positions in metres, speeds in metres a second) and never draws anything.</li>
+    <li><strong>Page code</strong>: <code>render.js</code>, <code>sprites.js</code>, <code>hud.js</code>, <code>input.js</code> and the <code>screen-*.js</code> files. Only these use <code>document</code>, the canvas or the keyboard.</li>
+  </ul>
+
+  <h2>Why bother?</h2>
+  <p>
+    Because code that doesn't need a page can be tested without one. The
+    game ships with three test files that Node.js runs from the command
+    line with <code>node --test js/soccer/*.test.mjs</code>. Here's one
+    test that plays <em>whole matches</em>, start to finish, in a fraction
+    of a second each:
+  </p>
+  <script type="text/plain" data-file="js/soccer/match.test.mjs">
+    import assert from "node:assert/strict";
+    import { describe, it } from "node:test";
+    import { playHeadless } from "./match.js";
+
+    describe("whole matches", () => {
+      for (const difficulty of ["easy", "pro", "legend"]) {
+        it(`plays to full time on ${difficulty} with a sane result`, () => {
+          const m = playHeadless({ away: clubs[9], difficulty, halfMinutes: 3, home: clubs[2], kits: kits(clubs[2], clubs[9]), seed: 42 });
+          assert.equal(m.phase, "full");
+          assert.ok(m.over);
+          const r = matchResult(m);
+          assert.ok(r.score.every((g) => g >= 0 && g <= 9), `score ${r.score}`);
+          for (const p of m.players) {
+            assert.ok(p.x > -5 && p.x < 110 && p.y > -5 && p.y < 73);
+          }
+        });
+      }
+    });
+  </script>
+  <ul>
+    <li><strong><code>playHeadless</code></strong> runs a match with no screen and no keyboard: the computer plays both sides as fast as the processor allows.</li>
+    <li><strong>The checks are about sense, not exact numbers.</strong> The score is between 0 and 9, and no player has wandered off the edge of the world. If a change to the AI sends a defender running to infinity, this test catches it.</li>
+    <li><strong>The build notes</strong> record that 20 computer-versus-computer matches average about 3.9 goals. That kind of balancing is only possible because a match can run without anyone watching.</li>
+  </ul>
+
+  <h2>Random, but repeatable</h2>
+  <p>
+    Look at <code>seed: 42</code> in that test. A football match is full
+    of chance: does the tackle win the ball, does the shot drift wide? If
+    those used <code>Math.random()</code>, every test run would play a
+    different match, and a bug that showed up once might never show up
+    again. So the game makes its own random numbers from a
+    <strong>seed</strong>:
+  </p>
+  <script type="text/plain" data-file="js/soccer/rng.js">
+    // Mulberry32: fast, good enough for games, and the same in every browser.
+    export function makeRng(seed = Date.now()) {
+      let a = Math.floor(seed) % 4294967296;
+      return () => {
+        a = (a + 0x6d2b79f5) % 4294967296;
+        let t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+  </script>
+  <p>
+    You don't need to follow the bit-shuffling. What matters is the shape:
+    <code>makeRng</code> returns a <em>function</em> that, like
+    <code>Math.random</code>, gives a number from 0 up to (not including)
+    1 each time you call it. The variable <code>a</code> lives on inside
+    that function (a <strong>closure</strong>) and moves on with every
+    call. Start two generators from the same seed and they hand out
+    exactly the same sequence, forever.
+  </p>
+  <p>
+    Each match keeps its own generator as <code>m.rng</code>, and every
+    chance in the engine calls <code>m.rng()</code>. In the browser the
+    seed is <code>Date.now()</code>, so every match is different. In a
+    test it's a fixed number, so the same match plays out every time.
+  </p>
+
+  <div class="tip">
+    <strong>Pass randomness in.</strong> Rules functions take the
+    generator as an argument (<code>tackleOutcome(..., rng)</code>,
+    <code>simMatch(rng, home, away)</code>) instead of reaching for
+    <code>Math.random</code>. The labs in this tutorial do the same thing
+    with a <code>random</code> argument, which is how their tests can feed
+    in exact numbers.
+  </div>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Why can the game's tests play whole matches in Node.js, with no browser?</p>
+      <ul>
+        <li>Node.js includes a hidden browser.</li>
+        <li data-right>The match engine and rules never touch the page, the canvas or the keyboard.</li>
+        <li>The tests only check the menus.</li>
+      </ul>
+      <p class="why">Only the page-code files use <code>document</code>; the engine just moves numbers around.</p>
+    </div>
+    <div class="q">
+      <p>Two generators are made with <code>makeRng(42)</code>. What do their first ten numbers look like?</p>
+      <ul>
+        <li>Completely different.</li>
+        <li data-right>Exactly the same.</li>
+        <li>The same, but in reverse order.</li>
+      </ul>
+      <p class="why">The sequence depends only on the seed. That's what makes a seeded match repeatable.</p>
+    </div>
+    <div class="q">
+      <p>Where does the variable <code>a</code> in <code>makeRng</code> live between calls?</p>
+      <ul>
+        <li>In a global variable.</li>
+        <li>In <code>localStorage</code>.</li>
+        <li data-right>In the closure of the function <code>makeRng</code> returned.</li>
+      </ul>
+      <p class="why">The returned function keeps hold of <code>a</code>, so each generator has its own private state.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="soccer-loop">
+  <p>
+    Like the other canvas games in the arcade, the match runs on
+    <code>requestAnimationFrame</code>, and each frame knows
+    <code>dt</code>, the seconds since the last one. Here's the frame
+    function in <code>screen-match.js</code>, trimmed:
+  </p>
+  <script type="text/plain" data-file="js/soccer/screen-match.js">
+    function frame(now) {
+      if (running !== runId) return;
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const controls = input.frame();
+      if (controls.pressed.has("pause") && !m.over && m.phase !== "replay") setPaused(!paused);
+      if (!paused) {
+        update(m, dt, controls);
+        for (const ev of m.events) if (sounds[ev.type]) playSound(sounds[ev.type]);
+      }
+      camera(m, view.cam, dt);
+      render(ctx, m, view);
+      requestAnimationFrame(frame);
+    }
+  </script>
+  <p>
+    So far, so familiar. The interesting part is what <code>update</code>
+    does with <code>dt</code>. Most games move everything by
+    <code>speed * dt</code> once a frame. Homegrown Soccer doesn't.
+  </p>
+
+  <h2>Fixed steps</h2>
+  <script type="text/plain" data-file="js/soccer/match.js">
+    export const stepTime = 1 / 60;
+
+    // Advances by a frame's worth of real time. Pressed and released keys
+    // apply to the first step only.
+    export function update(m, dt, input = idleInput) {
+      m.events = [];
+      m.acc += Math.min(dt, 0.1);
+      let first = true;
+      while (m.acc >= stepTime) {
+        m.acc -= stepTime;
+        step(m, stepTime, first ? input : { ...input, pressed: new Set(), released: new Set() });
+        first = false;
+        if (m.over) break;
+      }
+    }
+  </script>
+  <p>
+    <code>m.acc</code> is an <strong>accumulator</strong>: a pot of time
+    that hasn't been simulated yet. Every frame tops it up with
+    <code>dt</code>, and then the loop spends it in exact sixtieths of a
+    second, calling <code>step</code> once for each. Whatever's left over
+    (less than one step) waits in the pot for the next frame.
+  </p>
+  <ul>
+    <li><strong>On a 60 Hz screen</strong> most frames run one step.</li>
+    <li><strong>On a 120 Hz screen</strong> every other frame runs one step and the rest run none: the pot fills halfway, then spills.</li>
+    <li><strong>On a slow laptop at 30 frames a second</strong> each frame runs two steps.</li>
+  </ul>
+  <p>
+    Either way, <code>step</code> always sees the same <code>dt</code>:
+    exactly <code>1 / 60</code>. That matters for a physics game. A ball
+    that bounces, slows down by friction and curls with spin follows a
+    slightly different path if you work it out in big steps or small ones.
+    With fixed steps, a shot struck the same way flies the same way on
+    every computer, and the headless tests from the last lesson (which
+    call <code>step</code> directly) play exactly the game you see.
+  </p>
+
+  <h2>Two caps and a press</h2>
+  <ul>
+    <li><strong><code>Math.min(dt, 0.1)</code></strong>: after a hiccup, or coming back to a hidden tab, the pot never takes more than a tenth of a second, so the match doesn't race through dozens of steps to "catch up".</li>
+    <li><strong><code>if (m.over) break</code></strong>: once the final whistle goes, leftover steps are thrown away.</li>
+    <li><strong>Pressed keys only count once.</strong> <code>input.pressed</code> holds keys that went down since the last frame. If a frame runs two steps and both saw "pass" as pressed, you'd play two passes. So every step after the first gets empty <code>pressed</code> and <code>released</code> sets. Held keys (moving, sprinting) still apply to every step.</li>
+  </ul>
+
+  <h2>Ninety minutes in ten</h2>
+  <p>
+    A real match is 90 minutes; a default half here lasts 5 real minutes.
+    The match clock runs faster than real time by a fixed factor, worked
+    out once when the match is made:
+  </p>
+  <script type="text/plain" data-file="js/soccer/state.js">
+    halfLength: 45 * 60,
+    halfMinutes,
+    timeScale: (45 * 60) / (halfMinutes * 60),
+  </script>
+  <p>
+    With 5-minute halves, <code>timeScale</code> is 2700 / 300 = 9. In open
+    play the clock moves on by <code>dt * m.timeScale</code>, so each real
+    second is nine match seconds. Players and the ball still move in real
+    seconds; only the clock (and how fast players tire) is sped up.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>A frame arrives with <code>dt</code> of 0.04 seconds and the pot was empty. How many steps of 1/60 s run?</p>
+      <ul>
+        <li>One.</li>
+        <li data-right>Two, leaving about 0.0067 s in the pot.</li>
+        <li>Four.</li>
+      </ul>
+      <p class="why">0.04 holds two sixtieths (0.0333); the remainder waits for the next frame.</p>
+    </div>
+    <div class="q">
+      <p>Why does every step after the first in a frame get empty <code>pressed</code> sets?</p>
+      <ul>
+        <li>To save memory.</li>
+        <li data-right>So one key press doesn't fire its action once per step.</li>
+        <li>Because held keys are ignored after the first step.</li>
+      </ul>
+      <p class="why">A press is a one-off event. Held keys still count on every step.</p>
+    </div>
+    <div class="q">
+      <p>Halves are set to 3 real minutes. What is <code>timeScale</code>?</p>
+      <ul>
+        <li>3</li>
+        <li>9</li>
+        <li data-right>15</li>
+      </ul>
+      <p class="why">2700 match seconds over 180 real seconds is 15.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="soccer-phases">
+  <p>
+    A football match isn't always "play". The ball goes out and there's a
+    pause before the throw-in. A goal is scored, the players celebrate,
+    then you watch a replay. Half time comes. In the cup, a draw goes to
+    penalties. Each of these behaves differently, so the match keeps a
+    <code>m.phase</code> string and <code>step</code> switches on it:
+  </p>
+  <script type="text/plain" data-file="js/soccer/match.js">
+    export function step(m, dt, input = idleInput) {
+      m.t += dt;
+      m.steps += 1;
+      tickTimers(m, dt);
+      switch (m.phase) {
+        case "play":
+          if (m.penaltyKick?.shootout) shootoutKickStep(m, dt);
+          else openPlay(m, dt, input);
+          break;
+        case "restart":
+          restartPhase(m, dt, input);
+          break;
+        case "dead": {
+          moveBall(m.ball, dt);
+          aiStep(m, dt);
+          m.pendingRestart.delay -= dt;
+          if (m.pendingRestart.delay <= 0) {
+            const r = m.pendingRestart.r;
+            m.pendingRestart = null;
+            setupRestart(m, r);
+          }
+          break;
+        }
+        case "goal": {
+          m.goalT += dt;
+          // ... the ball settles in the net, players slow down ...
+          if (m.goalT > 2.8) {
+            if (m.replayFrames?.length && !m.noReplays) {
+              m.phase = "replay";
+              m.replayIdx = 0;
+            } else startKickoff(m, m.kickoffSide);
+          }
+          break;
+        }
+        case "replay": { /* ... */ break; }
+        case "halftime":
+          m.phaseT += dt;
+          if (m.phaseT > 3) startSecondHalf(m);
+          break;
+        case "shootoutIntro": { /* ... */ break; }
+        case "shootoutWait": { /* ... */ break; }
+        default:
+          break;
+      }
+    }
+  </script>
+
+  <h2>A state machine</h2>
+  <p>
+    This is a <strong>state machine</strong>: the match is always in
+    exactly one phase, each phase has its own small job, and each knows
+    which phase comes next. Here's how they link up:
+  </p>
+  <ul>
+    <li><strong><code>restart</code></strong>: players walk to their spots for a kick-off, throw-in, corner, free kick or penalty, and someone takes it. Taking it sets the phase to <code>play</code>.</li>
+    <li><strong><code>play</code></strong>: open play. The clock runs, everybody moves, the ball is kicked. It ends when the ball crosses a line, the referee blows for a foul or offside, or the half ends.</li>
+    <li><strong><code>dead</code></strong>: the ball has gone out. For 0.7 seconds the ball rolls on and players drift, then it becomes a <code>restart</code>. That little pause is what makes it read like football rather than an instant teleport.</li>
+    <li><strong><code>goal</code></strong>, then <strong><code>replay</code></strong>, then a <code>restart</code> for the kick-off.</li>
+    <li><strong><code>halftime</code></strong>: three seconds, then the sides swap ends and a kick-off.</li>
+    <li><strong><code>shootoutIntro</code></strong> and <strong><code>shootoutWait</code></strong>: a level cup tie goes to penalties, with a pause between kicks.</li>
+  </ul>
+
+  <h2>The phase timer</h2>
+  <p>
+    Many phases just wait a while. Rather than each one having its own
+    timer, the match has one, <code>m.phaseT</code>, which is set to 0
+    whenever a timed phase begins:
+  </p>
+  <script type="text/plain" data-file="js/soccer/match.js">
+    function endOfHalf(m) {
+      emit(m, "whistle");
+      emit(m, "crowd");
+      if (m.half === 1) {
+        m.phase = "halftime";
+        m.phaseT = 0;
+        banner(m, "HALF TIME", 3);
+        return;
+      }
+      if (m.cup && m.sides[0].score === m.sides[1].score) {
+        m.phase = "shootoutIntro";
+        m.phaseT = 0;
+        banner(m, "PENALTIES!", 2.5);
+        return;
+      }
+      fullTime(m);
+    }
+  </script>
+  <p>
+    Notice the early <code>return</code>s: each case sets the next phase
+    and leaves. If none applies, it's full time. The function reads like
+    the rules: half time after the first half; penalties for a level cup
+    tie; otherwise the match is over.
+  </p>
+
+  <h2>Events: the engine doesn't play sounds</h2>
+  <p>
+    The engine can't play a sound (that would need the page), but a goal
+    deserves a roar. So it writes down what happened:
+  </p>
+  <script type="text/plain" data-file="js/soccer/state.js">
+    export function emit(m, type, extra = {}) {
+      m.events.push({ type, ...extra });
+    }
+  </script>
+  <p>
+    <code>update</code> empties <code>m.events</code> at the start of each
+    frame, the steps fill it, and the page code in
+    <code>screen-match.js</code> reads it afterwards and looks each event
+    up in a table: <code>goal</code> plays the <code>net</code> sound,
+    <code>card</code> plays the whistle, and so on. In a headless test
+    nobody reads the list, and nothing breaks.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>The ball rolls over the touchline. Which phase does the match go into first?</p>
+      <ul>
+        <li><code>restart</code></li>
+        <li data-right><code>dead</code>, for a short pause before the throw-in is set up.</li>
+        <li><code>halftime</code></li>
+      </ul>
+      <p class="why"><code>dead</code> waits 0.7 seconds, then calls <code>setupRestart</code>, which switches to <code>restart</code>.</p>
+    </div>
+    <div class="q">
+      <p>A league match ends 1-1. What does <code>endOfHalf</code> do in the second half?</p>
+      <ul>
+        <li>Goes to penalties.</li>
+        <li data-right>Calls <code>fullTime</code>, because penalties are only for the cup.</li>
+        <li>Starts a third half.</li>
+      </ul>
+      <p class="why">The shoot-out check needs <code>m.cup</code> to be true.</p>
+    </div>
+    <div class="q">
+      <p>Why does the engine push events onto <code>m.events</code> instead of playing sounds itself?</p>
+      <ul>
+        <li>Pushing to an array is faster than playing a sound.</li>
+        <li data-right>The engine stays free of the page, so it can still run in tests; the page code plays the sounds.</li>
+        <li>So the sounds play in reverse order.</li>
+      </ul>
+      <p class="why">Events are a one-way message from the engine to whoever's listening, if anyone.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="soccer-pitch">
+  <p>
+    The match engine doesn't think in pixels. A real pitch is about 105
+    metres long and 68 metres wide, and that's exactly what the game uses:
+  </p>
+  <script type="text/plain" data-file="js/soccer/setpieces.js">
+    export const pitch = {
+      areaDepth: 16.5,
+      areaWidth: 40.3,
+      boxDepth: 5.5,
+      boxWidth: 18.3,
+      centreRadius: 9.15,
+      goalHeight: 2.44,
+      goalWidth: 7.32,
+      length: 105,
+      spot: 11,
+      width: 68,
+    };
+  </script>
+  <p>
+    Every position (<code>x</code> along the pitch, <code>y</code> across
+    it, <code>z</code> up in the air) is in metres, and every speed is in
+    metres a second. That's why the numbers in the code look like real
+    football: a sprint of about 8.7 m/s, a penalty spot 11 m out, a goal
+    7.32 m wide. Only <code>render.js</code> turns metres into pixels.
+  </p>
+
+  <h2>Metres to pixels, with a tilt</h2>
+  <script type="text/plain" data-file="js/soccer/render.js">
+    export const viewW = 384;
+    export const viewH = 216;
+    export const sx = 8;
+    export const sy = 6;
+  </script>
+  <p>
+    A metre along the pitch is 8 pixels (<code>sx</code>), but a metre
+    across it is only 6 (<code>sy</code>). Squashing the up-and-down
+    direction makes the pitch look as if you're viewing it from a seat in
+    the stand, tilted away from you, rather than from directly above.
+    Height uses <code>sx</code> and goes <em>up</em> the screen, so a ball
+    in the air is drawn higher than its shadow:
+  </p>
+  <script type="text/plain" data-file="js/soccer/render.js">
+    const X = Math.round(it.x * sx - ox);
+    const Y = Math.round(it.y * sy - oy);
+    // The shadow sits on the grass at (X, Y); the ball is lifted by its height.
+    ctx.drawImage(ballSprite(spin), X - 2, Y - 4 - Math.round(it.z * sx));
+  </script>
+  <p>
+    <code>ox</code> and <code>oy</code> are the top-left corner of the
+    screen in pitch pixels: the camera's position minus half the screen.
+  </p>
+
+  <h2>A camera with a lead</h2>
+  <p>
+    The pitch is 840 pixels long, but the canvas is only 384 wide, so a
+    camera follows the ball:
+  </p>
+  <script type="text/plain" data-file="js/soccer/render.js">
+    export function camera(m, cam, dt) {
+      const b = m.ball;
+      const lead = m.phase === "play" ? 0.35 : 0;
+      const tx = (b.x + b.vx * lead) * sx;
+      const ty = (b.y + b.vy * lead) * sy - b.z * sx * 0.5;
+      const k = Math.min(1, dt * 4);
+      cam.x += (tx - cam.x) * k;
+      cam.y += (ty - cam.y) * k;
+      const minX = viewW / 2 - margin + 8;
+      const maxX = pitch.length * sx + margin - viewW / 2 - 8;
+      // ... the same for y ...
+      cam.x = Math.max(minX, Math.min(maxX, cam.x));
+      cam.y = Math.max(minY, Math.min(maxY, cam.y));
+      return cam;
+    }
+  </script>
+  <ul>
+    <li><strong>The lead.</strong> The camera aims where the ball will be in 0.35 seconds (<code>b.x + b.vx * lead</code>), not where it is. A long pass pulls the view ahead, so you see the player it's going to.</li>
+    <li><strong>Easing.</strong> Each frame the camera closes a fraction <code>k</code> of the gap to its target. Far away it moves fast; close up it slows and settles. A sudden change (a pass, a clearance) becomes a smooth pan.</li>
+    <li><strong>Clamping.</strong> The camera stops at the edges, so you never see past the grass margin around the pitch.</li>
+  </ul>
+
+  <h2>The pitch is drawn once</h2>
+  <p>
+    Mown stripes, a speckle of darker grass, the lines, the arcs: drawing
+    all of that every frame would be wasted work, because none of it
+    changes. <code>buildPitch</code> paints it once into a large
+    offscreen canvas, and each frame copies just the part the camera can
+    see:
+  </p>
+  <script type="text/plain" data-file="js/soccer/render.js">
+    pitchCanvas ??= buildPitch();
+    // ...
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(pitchCanvas, ox + margin, oy + margin, viewW, viewH, 0, 0, viewW, viewH);
+  </script>
+  <p>
+    <code>??=</code> means "only if it's still <code>null</code>", so the
+    pitch is built the first time a frame is drawn. The nine-argument form
+    of <code>drawImage</code> copies a rectangle from one canvas to a
+    rectangle on another.
+  </p>
+
+  <h2>Draw what's further away first</h2>
+  <p>
+    Players overlap. A player near the bottom of the screen is nearer the
+    camera and should cover one further up. So the renderer collects
+    everything (players, the ball, the near goalposts) into one list and
+    sorts it by <code>y</code> before drawing:
+  </p>
+  <script type="text/plain" data-file="js/soccer/render.js">
+    items.push({ ball: true, x: ball.x, y: ball.y, z: ball.z });
+    items.push({ post: 0, x: 0, y: midY + pitch.goalWidth / 2 + 0.01 });
+    items.push({ post: 105, x: 105, y: midY + pitch.goalWidth / 2 + 0.01 });
+    items.sort((a, b) => a.y - b.y);
+  </script>
+  <p>
+    This is the <strong>painter's algorithm</strong>: paint the back
+    first and the front last. The goal is split in two so it sorts
+    properly: the net and far post are drawn before everyone, and the
+    near post goes into the list, so a keeper standing on his line is
+    drawn behind it.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>The ball is at <code>x = 10</code> metres. How many pixels along the pitch is that (before the camera's offset)?</p>
+      <ul>
+        <li>60</li>
+        <li data-right>80</li>
+        <li>10</li>
+      </ul>
+      <p class="why">Along the pitch it's <code>sx</code>, 8 pixels a metre.</p>
+    </div>
+    <div class="q">
+      <p>Why does the camera aim at <code>b.x + b.vx * lead</code> instead of <code>b.x</code>?</p>
+      <ul>
+        <li data-right>To look ahead of a moving ball, so you can see where it's going.</li>
+        <li>To make the camera shake.</li>
+        <li>Because <code>b.x</code> is in pixels.</li>
+      </ul>
+      <p class="why">Velocity times a short time is how far the ball will travel in that time.</p>
+    </div>
+    <div class="q">
+      <p>Two players overlap on screen. Which one is drawn on top?</p>
+      <ul>
+        <li>The one with the lower shirt number.</li>
+        <li data-right>The one with the bigger <code>y</code>, nearer the bottom of the screen.</li>
+        <li>Whoever was added to the list first.</li>
+      </ul>
+      <p class="why">The list is sorted by <code>y</code> smallest first, so bigger <code>y</code> is painted later, on top.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="soccer-sprites">
+  <p>
+    There isn't a single image file for the players. Every sprite is
+    painted pixel by pixel with <code>fillRect</code> into a tiny 16 by 20
+    canvas, in the kit colours of whichever club is playing. The comment at
+    the top of <code>sprites.js</code> explains the plan:
+  </p>
+  <script type="text/plain" data-file="js/soccer/sprites.js">
+    // Procedural 16-bit player sprites, drawn pixel by pixel into small
+    // offscreen canvases and cached per kit, skin, pose, direction and frame.
+    // Swap this file for real sprite sheets later: render.js only calls
+    // playerSprite() and ballSprite().
+  </script>
+  <p>
+    That last line is a nice piece of design. The renderer doesn't care
+    how a sprite is made, only that <code>playerSprite(...)</code> hands
+    back something it can <code>drawImage</code>. An artist could replace
+    this file with real drawings without changing a line anywhere else.
+  </p>
+
+  <h2>Kits as data</h2>
+  <p>
+    A kit is three values: two colours and a pattern. The shirt is a
+    6 by 6 block filled with the main colour, then the pattern is painted
+    on top in the second colour:
+  </p>
+  <script type="text/plain" data-file="js/soccer/sprites.js">
+    function torso(ctx, x, y, w, h, kit, view) {
+      px(ctx, x, y, w, h, kit.primary);
+      ctx.fillStyle = kit.secondary;
+      if (kit.pattern === "stripes") {
+        for (let i = x + 1; i < x + w; i += 2) ctx.fillRect(i, y, 1, h);
+      } else if (kit.pattern === "hoops") {
+        for (let j = y + 1; j < y + h; j += 2) ctx.fillRect(x, j, w, 1);
+      } else if (kit.pattern === "halves") {
+        ctx.fillRect(x + Math.floor(w / 2), y, Math.ceil(w / 2), h);
+      } else if (kit.pattern === "sash") {
+        for (let j = 0; j < h; j += 1) ctx.fillRect(x + Math.floor((j * w) / h), y + j, 2, 1);
+      }
+      // Shadow side.
+      ctx.fillStyle = "rgba(0,0,0,0.18)";
+      ctx.fillRect(x + w - 1, y, 1, h);
+    }
+  </script>
+  <p>
+    Stripes are every other column, hoops every other row, halves the right
+    half, and a sash is a diagonal: on row <code>j</code> it sits
+    <code>j * w / h</code> pixels across. Because a career lets you design
+    your own kit, these few lines are what makes it appear on all eleven
+    players.
+  </p>
+
+  <h2>Draw once, then cache</h2>
+  <p>
+    Painting a sprite is quick, but 22 players at 60 frames a second adds
+    up. So each finished sprite is kept in a <code>Map</code> under a key
+    that describes exactly what it shows:
+  </p>
+  <script type="text/plain" data-file="js/soccer/sprites.js">
+    const cache = new Map();
+
+    export function playerSprite(kit, look, pose, dir, frame, keeper) {
+      const key = `${kit.primary}${kit.secondary}${kit.pattern}${kit.keeper?.primary}|${look.skin}${look.hair}|${pose}|${dir}|${frame}|${keeper ? 1 : 0}`;
+      let canvas = cache.get(key);
+      if (canvas) return canvas;
+      canvas = document.createElement("canvas");
+      canvas.width = frameW;
+      canvas.height = frameH;
+      const ctx = canvas.getContext("2d");
+      // ... mirror for left-facing, then draw the figure ...
+      cache.set(key, canvas);
+      return canvas;
+    }
+  </script>
+  <p>
+    The first time a striker in red hoops runs left on frame 2, his sprite
+    is painted and stored. Every time after that, it's a
+    <code>Map</code> lookup. Left-facing sprites aren't drawn separately
+    either: the canvas is flipped with <code>ctx.scale(-1, 1)</code> and the
+    right-facing figure is drawn into it.
+  </p>
+
+  <h2>A face from a name</h2>
+  <p>
+    Players have different skin and hair colours, but nobody stores them.
+    They're worked out from the player's id with a tiny
+    <strong>hash</strong>:
+  </p>
+  <script type="text/plain" data-file="js/soccer/sprites.js">
+    export function lookFor(pid) {
+      let h = 0;
+      for (let i = 0; i < pid.length; i += 1) h = (h * 31 + pid.charCodeAt(i)) % 100003;
+      return { hair: hairs[h % hairs.length], skin: skins[Math.floor(h / 7) % skins.length] };
+    }
+  </script>
+  <p>
+    The same id always gives the same number, so a player looks the same
+    in every match and every season, and nothing extra goes into the save.
+  </p>
+
+  <h2>Four directions from an angle</h2>
+  <p>
+    Each player has a <code>face</code> angle in radians, but there are
+    only four drawings: right, down, left and up. <code>dirIndex</code>
+    sorts any angle into one of four quarters, each 90 degrees wide and
+    centred on a direction:
+  </p>
+  <script type="text/plain" data-file="js/soccer/sprites.js">
+    export function dirIndex(angle) {
+      const a = ((angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      if (a < Math.PI / 4 || a >= (Math.PI * 7) / 4) return 0;
+      if (a < (Math.PI * 3) / 4) return 1;
+      if (a < (Math.PI * 5) / 4) return 2;
+      return 3;
+    }
+  </script>
+  <p>
+    The first line turns any angle, even a negative one, into the range 0
+    to 2π. JavaScript's <code>%</code> keeps the sign of the left side
+    (<code>-1 % 6</code> is <code>-1</code>), so it adds a whole turn and
+    takes <code>%</code> again.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Why could an artist replace <code>sprites.js</code> with real drawings without touching <code>render.js</code>?</p>
+      <ul>
+        <li>Because <code>render.js</code> doesn't draw players.</li>
+        <li data-right>Because <code>render.js</code> only calls <code>playerSprite()</code> and draws whatever it returns.</li>
+        <li>Because the sprites are loaded from a server.</li>
+      </ul>
+      <p class="why">A small, clear boundary between two files means either side can change on its own.</p>
+    </div>
+    <div class="q">
+      <p>When is a sprite actually painted?</p>
+      <ul>
+        <li>Every frame, for every player.</li>
+        <li data-right>The first time that exact combination of kit, look, pose, direction and frame is needed.</li>
+        <li>When the game loads, for every possible kit.</li>
+      </ul>
+      <p class="why">After that, the cached canvas is returned straight from the <code>Map</code>.</p>
+    </div>
+    <div class="q">
+      <p>A player faces an angle of <code>-0.2</code> radians (a little above "right"). What does <code>dirIndex</code> return?</p>
+      <ul>
+        <li data-right>0, facing right.</li>
+        <li>3, facing up.</li>
+        <li>It throws an error for a negative angle.</li>
+      </ul>
+      <p class="why">-0.2 becomes about 6.08, which is past 7π/4 (about 5.50), so it counts as right.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="soccer-ball">
+  <p>
+    The ball is a plain object: a position <code>x, y, z</code>, a velocity
+    <code>vx, vy, vz</code> and a little spin. When nobody has it,
+    <code>moveBall</code> moves it on by one step. It's the most
+    physics-heavy function in the game, so let's take it in pieces.
+  </p>
+
+  <h2>In the air: gravity and drag</h2>
+  <script type="text/plain" data-file="js/soccer/ball.js">
+    export const gravity = 9.8;
+    const airDrag = 0.07;
+
+    const airborne = b.z > 0.001 || b.vz > 0;
+    if (airborne) {
+      b.vz -= gravity * dt;
+      const f = 1 - airDrag * dt;
+      b.vx *= f;
+      b.vy *= f;
+    }
+  </script>
+  <p>
+    Gravity takes 9.8 m/s off the upward speed every second, which is real
+    Earth gravity. Drag shaves a tiny fraction off the sideways speed, so
+    long balls lose a little pace in flight.
+  </p>
+
+  <h2>On the ground: rolling friction</h2>
+  <script type="text/plain" data-file="js/soccer/ball.js">
+    // Rolling slows the ball by a constant plus a little per m/s.
+    export function rollDecel(speed) {
+      return 2.6 + 0.05 * speed;
+    }
+
+    // In moveBall:
+    if (airborne) {
+      // ... gravity and drag, as above ...
+    } else {
+      const s = Math.hypot(b.vx, b.vy);
+      const dec = rollDecel(s) * dt;
+      if (s <= dec) {
+        b.vx = 0;
+        b.vy = 0;
+      } else {
+        b.vx *= (s - dec) / s;
+        b.vy *= (s - dec) / s;
+      }
+    }
+  </script>
+  <ul>
+    <li><strong>Friction slows the speed, not each direction.</strong> <code>s</code> is the ball's actual speed. The new speed is <code>s - dec</code>, and multiplying both <code>vx</code> and <code>vy</code> by <code>(s - dec) / s</code> shrinks the velocity without changing its direction.</li>
+    <li><strong>Friction never pushes backwards.</strong> If this step's slowing is more than the speed left, the ball simply stops. Without that check a slow ball would wobble back and forth around zero.</li>
+  </ul>
+
+  <h2>Moving and bouncing</h2>
+  <script type="text/plain" data-file="js/soccer/ball.js">
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.z += b.vz * dt;
+    if (b.z < 0) {
+      b.z = 0;
+      if (b.vz < -2.2) {
+        b.vz = -b.vz * 0.45;
+        b.vx *= 0.78;
+        b.vy *= 0.78;
+      } else {
+        b.vz = 0;
+      }
+    }
+  </script>
+  <p>
+    When the ball comes down through the grass, it's put back on the
+    ground. If it was falling fast, it bounces: the vertical speed flips
+    and keeps 45% of itself, and the ball loses some pace along the
+    ground too. A gentle landing doesn't bounce at all, so the ball
+    settles instead of bouncing in ever-tinier hops forever.
+  </p>
+
+  <h2>Curl from spin</h2>
+  <p>
+    A finesse shot bends. That's done with <code>spinX</code> and
+    <code>spinY</code>: a sideways push added to the velocity every step
+    while the ball is moving, fading as it goes:
+  </p>
+  <script type="text/plain" data-file="js/soccer/ball.js">
+    if (speed > 2 && (b.spinX || b.spinY)) {
+      const k = Math.min(1.2, speed / (b.spinRef || speed));
+      b.vx += b.spinX * k * dt;
+      b.vy += b.spinY * k * dt;
+      const fade = Math.max(0, 1 - 0.5 * dt);
+      b.spinX *= fade;
+      b.spinY *= fade;
+    }
+  </script>
+
+  <h2>Seeing the future</h2>
+  <p>
+    Because <code>moveBall</code> is a plain function on a plain object,
+    the game can run it on a <em>copy</em> of the ball to see where the
+    real one is going:
+  </p>
+  <script type="text/plain" data-file="js/soccer/ball.js">
+    export function predictBall(b, time = 2, step = 0.1) {
+      const ghost = { spinRef: b.spinRef, spinX: b.spinX, spinY: b.spinY, vx: b.vx, vy: b.vy, vz: b.vz, x: b.x, y: b.y, z: b.z };
+      const out = [];
+      const sub = 4;
+      for (let t = step; t <= time + 1e-9; t += step) {
+        for (let i = 0; i < sub; i += 1) moveBall(ghost, step / sub);
+        out.push({ t, x: ghost.x, y: ghost.y, z: ghost.z });
+      }
+      return out;
+    }
+  </script>
+  <p>
+    It returns a list of samples: where the ball will be after 0.1
+    seconds, 0.2, 0.3 and so on. Players use this to run to where a pass
+    is <em>going</em> instead of chasing where it was, and keepers use the
+    same idea to read shots. Because the prediction uses the very same
+    physics, it's never wrong about a ball nobody touches. You'll see it
+    put to work in "Chasing, Pressing and Marking".
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>A ball rolls with <code>vx = 3</code> and <code>vy = 4</code>. Friction takes its speed from 5 to 4 this step. What's the new velocity?</p>
+      <ul>
+        <li><code>vx = 2</code>, <code>vy = 3</code></li>
+        <li data-right><code>vx = 2.4</code>, <code>vy = 3.2</code></li>
+        <li><code>vx = 3</code>, <code>vy = 3</code></li>
+      </ul>
+      <p class="why">Both parts are multiplied by 4 / 5, so the ball keeps its direction.</p>
+    </div>
+    <div class="q">
+      <p>Why does a ball landing with <code>vz</code> of <code>-1</code> not bounce?</p>
+      <ul>
+        <li>Because bouncing is turned off on grass.</li>
+        <li data-right>Only a landing faster than 2.2 m/s bounces; slower ones stop, so the ball settles.</li>
+        <li>Because <code>vz</code> is positive.</li>
+      </ul>
+      <p class="why">Without the threshold, the ball would make ever-smaller hops for a long time.</p>
+    </div>
+    <div class="q">
+      <p>How does <code>predictBall</code> avoid moving the real ball?</p>
+      <ul>
+        <li>It undoes every step afterwards.</li>
+        <li data-right>It copies the ball into a <code>ghost</code> object and moves that instead.</li>
+        <li>It uses a different physics function.</li>
+      </ul>
+      <p class="why"><code>moveBall</code> changes whatever object it's given, so the prediction gives it a copy.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="soccer-kicks">
+  <p>
+    Every kick in the game (a pass, a cross, a shot, a header, a goal
+    kick) ends up in one function, <code>kickBall</code>, which sets the
+    ball's velocity. The skill is in working out <em>what</em> velocity.
+    <code>kicks.js</code> uses a bit of school physics to do it.
+  </p>
+
+  <h2>How hard to pass</h2>
+  <p>
+    A ground pass should reach a team-mate still moving, but not so fast
+    he can't control it. The physics rule for steady slowing is
+    <code>v² = u² + 2ad</code>: the speed squared at the start equals the
+    speed squared at the end plus twice the slowing times the distance.
+    Turn it round and you get the speed to hit:
+  </p>
+  <script type="text/plain" data-file="js/soccer/ball.js">
+    // Ground pass: the speed to hit so the ball arrives `d` metres away still
+    // moving at `arrive` m/s (an approximation of rollDecel).
+    export function passSpeed(d, arrive = 5) {
+      const a = 3.2;
+      return Math.sqrt(arrive * arrive + 2 * a * d);
+    }
+
+    // How long a ground ball hit at speed v takes to cover d metres (Infinity
+    // if it stops first).
+    export function rollTime(v, d) {
+      const a = 3.2;
+      const disc = v * v - 2 * a * d;
+      if (disc < 0) return Infinity;
+      return (v - Math.sqrt(disc)) / a;
+    }
+  </script>
+  <p>
+    The real friction (<code>rollDecel</code>) isn't quite steady, so a
+    fixed 3.2 m/s² is used as a close stand-in. <code>rollTime</code>
+    answers the opposite question: hit it this hard, when does it get
+    there? If the ball would stop first, the square root of a negative
+    number would be <code>NaN</code>, so it returns <code>Infinity</code>
+    instead.
+  </p>
+
+  <h2>Passing to where he'll be</h2>
+  <script type="text/plain" data-file="js/soccer/kicks.js">
+    export function shortPass(m, ent, dir, mate = pickTarget(m, ent, dir)) {
+      const err = errorScale(m, ent, ent.eff.passing);
+      // ... no team-mate that way: pass into space ...
+      const d = dist(ent, mate);
+      const lead = d / 16;
+      const tx = mate.x + mate.vx * lead;
+      const ty = mate.y + mate.vy * lead;
+      const speed = Math.min(26, passSpeed(Math.hypot(tx - ent.x, ty - ent.y), 5 + d * 0.06));
+      strike(m, ent, tx, ty, speed, err, "pass", { target: mate });
+      return mate;
+    }
+  </script>
+  <p>
+    A running team-mate will have moved by the time the ball arrives. So
+    the pass aims ahead of him by his velocity times a rough travel time
+    (<code>d / 16</code>). It's the same "lead the target" idea as the
+    camera. Longer passes are hit to arrive a little faster
+    (<code>5 + d * 0.06</code>) so they aren't cut out, and nothing goes
+    over 26 m/s.
+  </p>
+
+  <h2>Lobs: up and down in time</h2>
+  <p>
+    For a lofted pass the ball must come down at the target. Pick a flight
+    time <code>t</code> that grows with distance. Something thrown up at
+    <code>vz</code> under gravity <code>g</code> comes back down after
+    <code>2 * vz / g</code> seconds, so to stay up for <code>t</code> you
+    need <code>vz = g * t / 2</code>:
+  </p>
+  <script type="text/plain" data-file="js/soccer/kicks.js">
+    const d = Math.hypot(tx - ent.x, ty - ent.y);
+    const t = 0.65 + d / 24;
+    const vz = (gravity * t) / 2;
+    strike(m, ent, tx, ty, (d / t) * 1.03, err, kind, { target: mate, vz: vz * (1 + gauss(m.rng) * err) });
+  </script>
+  <p>
+    And to cover <code>d</code> metres in <code>t</code> seconds, the
+    speed along the ground is <code>d / t</code> (plus 3% for air drag).
+  </p>
+
+  <h2>Nobody's perfect</h2>
+  <p>
+    If every kick went exactly where it was aimed, the game would be no
+    fun. <code>strike</code> adds a random error, turning the direction
+    by a small angle and nudging the speed:
+  </p>
+  <script type="text/plain" data-file="js/soccer/kicks.js">
+    function strike(m, ent, tx, ty, speed, err, kind, extra = {}) {
+      const dir = norm(tx - ent.x, ty - ent.y);
+      const r = rotate(dir.x, dir.y, gauss(m.rng) * err);
+      const s = speed * (1 + gauss(m.rng) * err * 0.6);
+      kickBall(m, ent, { kind, vx: r.x * s, vy: r.y * s, ...extra });
+    }
+
+    // Spread of a strike: lower is better. attr is the relevant attribute.
+    function errorScale(m, ent, attr) {
+      const base = 0.012 + (1 - attr / 100) * 0.06;
+      const aiSide = m.user.side !== null && ent.side !== m.user.side;
+      const noise = aiSide ? 1 + m.difficulty.aiNoise * 0.6 : 1;
+      return base * pressureOn(m, ent) * (1 + ent.fatigue * 0.6) * noise;
+    }
+  </script>
+  <ul>
+    <li><strong><code>gauss</code></strong> adds four random numbers and shifts the total. Adding several random numbers bunches the results around the middle (a bell curve), so most kicks are nearly right and a few are well off, which is how real kicking feels.</li>
+    <li><strong>The error is a product of reasons.</strong> A worse passer, an opponent breathing down his neck (<code>pressureOn</code> is up to 1.9 when someone's within 1.2 m), a tired player, and the difficulty setting each multiply it. One number, many causes, each easy to tune on its own.</li>
+  </ul>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Using <code>passSpeed</code>, how hard must a pass be hit to arrive 10 m away at 6 m/s?</p>
+      <ul>
+        <li>6 m/s</li>
+        <li data-right>The square root of 36 + 64, which is 10 m/s.</li>
+        <li>16 m/s</li>
+      </ul>
+      <p class="why">6 × 6 + 2 × 3.2 × 10 = 100, and √100 = 10.</p>
+    </div>
+    <div class="q">
+      <p>A lob should stay in the air for 2 seconds. What upward speed does it need (with <code>gravity</code> 9.8)?</p>
+      <ul>
+        <li>19.6 m/s</li>
+        <li data-right>9.8 m/s</li>
+        <li>4.9 m/s</li>
+      </ul>
+      <p class="why"><code>vz = g * t / 2</code> = 9.8 × 2 / 2 = 9.8: up for one second, down for one second.</p>
+    </div>
+    <div class="q">
+      <p>Why does <code>gauss</code> add four random numbers instead of using one?</p>
+      <ul>
+        <li>To make it four times as random.</li>
+        <li data-right>Adding several bunches the results near the middle, so big misses are rare.</li>
+        <li>Because <code>m.rng()</code> only returns whole numbers.</li>
+      </ul>
+      <p class="why">A single random number is equally likely to be anywhere; a sum of several is bell-shaped.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="soccer-shape">
+  <p>
+    Twenty players run around without the user touching them, and they
+    mostly look like a football team. The first trick is that every player
+    has a <strong>home spot</strong>, and the spots come from the
+    formation.
+  </p>
+
+  <h2>Formations as fractions</h2>
+  <script type="text/plain" data-file="js/soccer/formations.js">
+    // Slot positions are fractions of the pitch for a team attacking to the
+    // right: fx 0 is the team's own goal line, 1 the opponents'; fy 0 is the
+    // top touchline (the team's left).
+    const gk = { fx: 0.03, fy: 0.5, role: "GK" };
+
+    export const formations = {
+      "4-4-2": [
+        gk,
+        { fx: 0.22, fy: 0.12, role: "FB" }, { fx: 0.18, fy: 0.38, role: "CB" },
+        { fx: 0.18, fy: 0.62, role: "CB" }, { fx: 0.22, fy: 0.88, role: "FB" },
+        { fx: 0.42, fy: 0.12, role: "WM" }, { fx: 0.38, fy: 0.4, role: "CM" },
+        { fx: 0.38, fy: 0.6, role: "CM" }, { fx: 0.42, fy: 0.88, role: "WM" },
+        { fx: 0.64, fy: 0.4, role: "ST" }, { fx: 0.64, fy: 0.6, role: "ST" },
+      ],
+      // "4-3-3", "4-2-3-1", "3-5-2", "5-3-2" ...
+    };
+  </script>
+  <p>
+    A formation is just a list of eleven slots, each a fraction of the
+    pitch and a role. Fractions rather than metres mean one table works
+    for both teams, whichever way they're kicking:
+  </p>
+  <script type="text/plain" data-file="js/soccer/state.js">
+    // World position of a formation slot (fx, fy) for a side attacking `dir`.
+    export function slotToWorld(fx, fy, dir) {
+      return {
+        x: dir > 0 ? fx * pitch.length : pitch.length - fx * pitch.length,
+        y: dir > 0 ? fy * pitch.width : pitch.width - fy * pitch.width,
+      };
+    }
+  </script>
+  <p>
+    <code>dir</code> is <code>1</code> for the side attacking the
+    right-hand goal and <code>-1</code> for the other. For the side going
+    left, both <code>x</code> and <code>y</code> are mirrored, so its left
+    back still plays on its own left. At half time <code>dir</code> flips
+    for both sides and the same formation table keeps working.
+  </p>
+
+  <h2>A shape that breathes</h2>
+  <p>
+    If every player just stood on his spot the team would be a statue.
+    <code>shapeSpot</code> shifts the whole shape with the ball:
+  </p>
+  <script type="text/plain" data-file="js/soccer/ai.js">
+    export function shapeSpot(m, ent) {
+      const side = m.sides[ent.side];
+      const slot = formations[side.formation][ent.slot] ?? { fx: 0.4, fy: 0.5 };
+      const dir = side.dir;
+      const bp = progress(m.ball.x, dir);
+      const inPoss = possessionSide(m) === ent.side;
+      const ment = side.mentality;
+      const shift = inPoss ? clamp(bp - 0.3, -0.02, 0.4) + 0.04 * ment : clamp(bp - 0.5, -0.16, 0.18) + 0.03 * ment;
+      const spread = inPoss ? 1 : 0.8;
+      let fx = clamp(slot.fx * spread + shift, 0.04, 0.93);
+      const ballFy = dir > 0 ? m.ball.y / pitch.width : 1 - m.ball.y / pitch.width;
+      const fy = clamp(0.5 + (slot.fy - 0.5) * (inPoss ? 1.05 : 0.72) + (ballFy - 0.5) * (inPoss ? 0.2 : 0.38), 0.03, 0.97);
+      if (inPoss && (ent.group === "FW" || ent.role === "AM" || ent.role === "W")) {
+        fx = Math.min(fx, offsideDepth(m, ent.side) - 0.008);
+      }
+      return slotToWorld(fx, fy, dir);
+    }
+  </script>
+  <p>That's dense, so here it is in football words:</p>
+  <ul>
+    <li><strong><code>progress</code></strong> turns the ball's <code>x</code> into "how far up the pitch, for this side": 0 at our own goal, 1 at theirs. Working in "progress" means one rule fits both directions.</li>
+    <li><strong>With the ball</strong>, the team pushes up as the ball goes forward (up to 0.4 of the pitch) and spreads wide (<code>1.05</code>) to make room.</li>
+    <li><strong>Without it</strong>, the team moves up and back less, squeezes together lengthways (<code>spread</code> 0.8) and narrows (<code>0.72</code>), sliding across towards the ball's side (<code>0.38</code>). That's how real defences stay compact.</li>
+    <li><strong>Mentality</strong> (defensive -1, balanced 0, attacking 1) nudges the whole shape forward or back.</li>
+    <li><strong>Forwards wait onside.</strong> In possession, attackers never take up a spot past the last-but-one defender. More on offside in "Offside, Fouls and Restarts".</li>
+  </ul>
+  <p>
+    The shape is only where a player goes when he has nothing better to do.
+    The next lesson gives some players better things to do.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Why are formation slots stored as fractions rather than metres?</p>
+      <ul>
+        <li>Fractions take less memory.</li>
+        <li data-right>One table works for both sides and both halves; <code>slotToWorld</code> mirrors it for the side going left.</li>
+        <li>So the pitch can be any size each match.</li>
+      </ul>
+      <p class="why">Fractions say "how far towards the goal you attack", which is the same idea whichever way you're kicking.</p>
+    </div>
+    <div class="q">
+      <p>A side with <code>dir = -1</code> has a slot at <code>fx = 0.2</code>. What's its <code>x</code> in metres?</p>
+      <ul>
+        <li>21</li>
+        <li data-right>84</li>
+        <li>-21</li>
+      </ul>
+      <p class="why">105 - 0.2 × 105 = 84: near the right-hand goal, which is the one this side defends.</p>
+    </div>
+    <div class="q">
+      <p>What happens to a team's shape when it loses the ball?</p>
+      <ul>
+        <li>It spreads out wider.</li>
+        <li data-right>It narrows, squeezes together and slides towards the ball's side.</li>
+        <li>Every player runs at the ball.</li>
+      </ul>
+      <p class="why">Smaller <code>spread</code> and <code>fy</code> factors, and a bigger pull towards <code>ballFy</code>.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="soccer-chase">
+  <p>
+    If every player on a side ran at the ball, you'd get the playground
+    swarm. Real teams send one or two and everyone else does a job. The
+    AI decides those jobs in one function, <code>plan</code>, and hands
+    each player a <strong>role</strong>: <code>chase</code>,
+    <code>press</code> or <code>mark</code>. Players with no role go to
+    their shape spot.
+  </p>
+
+  <h2>Who gets to a loose ball first?</h2>
+  <p>
+    When nobody has the ball, the AI looks at the ball's future, from
+    <code>predictBall</code>, and asks each player: what's the first
+    sample I could reach in time?
+  </p>
+  <script type="text/plain" data-file="js/soccer/ai.js">
+    export function interceptFor(m, ent, samples) {
+      const speed = topSpeed(m, ent);
+      for (const s of samples) {
+        if (s.z > 1.9) continue;
+        const need = Math.hypot(s.x - ent.x, s.y - ent.y) / speed + 0.12;
+        if (need <= s.t) return { t: s.t, x: s.x, y: s.y };
+      }
+      const last = samples[samples.length - 1];
+      return { t: (Math.hypot(last.x - ent.x, last.y - ent.y) / speed) + 0.3, x: last.x, y: last.y };
+    }
+  </script>
+  <ul>
+    <li><strong><code>need</code></strong> is how long the player takes to run to that spot, plus a little reaction time.</li>
+    <li><strong><code>need &lt;= s.t</code></strong> means he'd be there before (or as) the ball arrives. The first such sample is where he should run.</li>
+    <li><strong><code>s.z &gt; 1.9</code></strong> skips samples where the ball is over his head.</li>
+  </ul>
+  <p>
+    Then, for each side, the player with the smallest time gets the
+    <code>chase</code> role and runs to <em>that</em> spot. He meets the
+    ball instead of trailing behind it. The player a pass was aimed at
+    also comes to meet it.
+  </p>
+
+  <h2>Pressing and marking</h2>
+  <script type="text/plain" data-file="js/soccer/ai.js">
+    } else if (b.owner.side !== s) {
+      const carrier = b.owner;
+      const sorted = [...ents].sort((a, c) => dist(a, carrier) - dist(c, carrier));
+      const pressing = m.sides[s].press2 || (m.sides[s].mentality > 0 && progress(carrier.x, m.sides[s].dir) > 0.55);
+      const count = b.held ? 0 : pressing ? 2 : 1;
+      sorted.slice(0, count).forEach((p) => roles.set(p, { kind: "press" }));
+      // Zonal marking: each remaining defender or midfielder picks up the
+      // nearest free attacker near his zone.
+      const taken = new Set();
+      for (const p of ents) {
+        if (roles.has(p) || p.group === "FW") continue;
+        const spot = shapeSpot(m, p);
+        let pickup = null;
+        for (const a of attackers) {
+          if (taken.has(a)) continue;
+          const d = Math.hypot(a.x - spot.x, a.y - spot.y);
+          if (d < 17 && (!pickup || d < pickup.d)) pickup = { a, d };
+        }
+        if (pickup) {
+          taken.add(pickup.a);
+          roles.set(p, { kind: "mark", target: pickup.a });
+        }
+      }
+    }
+  </script>
+  <ul>
+    <li><strong>Pressing.</strong> When the other side has it, the nearest defender presses. Two press if the side is attacking-minded and the ball is in its half, or if you hold the "second presser" button. Nobody presses a keeper holding the ball.</li>
+    <li><strong>Zonal marking.</strong> Each other defender and midfielder looks around his <em>own shape spot</em> (not where he happens to be) for the nearest unmarked attacker within 17 m. <code>taken</code> is a <code>Set</code> of attackers already picked up, so two defenders never mark the same man.</li>
+    <li><strong>Roles live in a <code>Map</code></strong>, keyed by the player object itself. <code>roles.has(p)</code> checks whether he's already busy.</li>
+  </ul>
+
+  <h2>Thinking ten times a second</h2>
+  <script type="text/plain" data-file="js/soccer/ai.js">
+    function plan(m) {
+      if (m.aiPlan && m.t - m.aiPlan.t < 0.1) return m.aiPlan;
+      // ... work out roles ...
+      m.aiPlan = { roles, samples, t: m.t };
+      return m.aiPlan;
+    }
+  </script>
+  <p>
+    Predicting the ball and comparing 20 players against it is the most
+    expensive thing the AI does. Doing it 60 times a second would be
+    wasteful, and people don't change their minds that fast either. So
+    the plan is <strong>cached</strong> for a tenth of a second. Because
+    the plan can be a little out of date, each player double-checks his
+    role still makes sense before acting on it:
+  </p>
+  <script type="text/plain" data-file="js/soccer/ai.js">
+    let role = p.roles.get(ent);
+    // The plan is a tenth of a second old: drop roles that no longer fit.
+    if (role?.kind === "press" && (!b.owner || b.owner.side === ent.side)) role = null;
+    if (role?.kind === "chase" && b.owner) role = null;
+  </script>
+
+  <h2>Running smoothly</h2>
+  <p>
+    Every role ends in the same helper, <code>goTo</code>, which works out
+    the velocity a player <em>wants</em>. Then <code>steer</code> moves
+    his real velocity towards it, by no more than his acceleration allows:
+  </p>
+  <script type="text/plain" data-file="js/soccer/contact.js">
+    export function steer(ent, dvx, dvy, dt, accel = 16) {
+      const ddx = dvx - ent.vx;
+      const ddy = dvy - ent.vy;
+      const need = Math.hypot(ddx, ddy);
+      const can = accel * dt;
+      if (need <= can) {
+        ent.vx = dvx;
+        ent.vy = dvy;
+      } else {
+        ent.vx += (ddx / need) * can;
+        ent.vy += (ddy / need) * can;
+      }
+    }
+  </script>
+  <p>
+    Players can't stop dead or turn on the spot, so a defender who's
+    committed one way takes a moment to turn. That's exactly the gap a
+    good dribble exploits.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>A pass is rolling across the pitch. Where does the chasing player run?</p>
+      <ul>
+        <li>Straight at the ball's current position.</li>
+        <li data-right>To the first predicted spot he can reach before the ball gets there.</li>
+        <li>Back to his shape spot.</li>
+      </ul>
+      <p class="why"><code>interceptFor</code> compares his running time with each sample's time.</p>
+    </div>
+    <div class="q">
+      <p>Why does each defender look for an attacker near his <em>shape spot</em> rather than near himself?</p>
+      <ul>
+        <li>It's quicker to compute.</li>
+        <li data-right>That's zonal marking: each defender looks after his own area, so the shape holds.</li>
+        <li>Because players don't know where they are.</li>
+      </ul>
+      <p class="why">If everyone picked the attacker nearest themselves, the whole back line could get dragged one way.</p>
+    </div>
+    <div class="q">
+      <p>The plan is cached for 0.1 s. What problem does that create, and how is it handled?</p>
+      <ul>
+        <li>None: the plan is always right.</li>
+        <li data-right>A role may be stale (pressing a ball we've just won), so each player drops roles that no longer fit.</li>
+        <li>Players stop moving between plans.</li>
+      </ul>
+      <p class="why">Caching trades a little freshness for speed, and the checks cover the difference.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="soccer-decide">
+  <p>
+    The hardest choice in football is what to do with the ball. Shoot?
+    Pass to the winger? Play a through ball? Run with it? Homegrown
+    Soccer's answer is simple and very reusable: <strong>list every option,
+    give each a score, add a little noise, take the best</strong>. This
+    pattern is often called <em>utility AI</em>.
+  </p>
+
+  <h2>How open is the passing lane?</h2>
+  <p>
+    Nearly every option needs to know whether an opponent is in the way.
+    That's a geometry question: how close does a player come to the line
+    from the passer to the target?
+  </p>
+  <script type="text/plain" data-file="js/soccer/geom.js">
+    // Shortest distance from point p to the segment a-b, and how far along it
+    // the closest point sits (0 at a, 1 at b).
+    export function segmentDistance(p, a, b) {
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len2 = dx * dx + dy * dy || 1e-6;
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+      return { d: Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t)), t };
+    }
+  </script>
+  <ul>
+    <li><strong>The dot product</strong> <code>(p - a) · (b - a)</code>, divided by the segment's length squared, says how far along the segment <code>p</code> lines up: 0 at <code>a</code>, 1 at <code>b</code>, outside that range beyond the ends.</li>
+    <li><strong>Clamping <code>t</code></strong> between 0 and 1 keeps the closest point on the segment. An opponent behind the passer is measured to the passer, not to an imaginary line stretching backwards.</li>
+    <li><strong><code>|| 1e-6</code></strong> avoids dividing by zero if <code>a</code> and <code>b</code> are the same point.</li>
+  </ul>
+  <p>
+    <code>laneOpenness</code> in <code>kicks.js</code> runs this for every
+    opponent and keeps the smallest distance.
+  </p>
+
+  <h2>Scoring the options</h2>
+  <p>Here's a trimmed <code>carrierDecide</code>:</p>
+  <script type="text/plain" data-file="js/soccer/ai.js">
+    export function carrierDecide(m, ent) {
+      // ...
+      const options = [];
+      if (dGoal < 32) {
+        let s = (1 - dGoal / 33) * 1.7 * (ent.eff.shooting / 72) - angle * 0.6 - blockers * 0.3;
+        if (dGoal < 13) s += 0.4;
+        if (pressure < 1.6) s -= 0.35;
+        options.push({ kind: "shoot", score: s });
+      }
+      for (const mate of sideEnts(m, ent.side)) {
+        // ...
+        const lane = laneOpenness(m, ent, mate);
+        const space = Math.min(...opps.map((p) => dist(p, mate)));
+        const gain = depth - myDepth;
+        let s = 0.15 + gain * 2.4 + Math.min(space, 8) / 8 * 0.5 + Math.min(lane, 5) / 5 * 0.5 - d / 90;
+        if (lane < 1.6) s -= 0.9;
+        if (mate.role === "GK") s -= 0.7;
+        // Not every passer spots the flag coming.
+        if (depth > onside + 0.004 && m.rng() < 0.8) s -= 1.4;
+        options.push({ kind: "pass", mate, score: s });
+      }
+      options.push({ kind: "dribble", score: 0.4 + Math.min(room, 10) / 10 * 0.65 + (ent.eff.dribbling - 60) / 100 - (pressure < 1.6 ? 0.35 : 0) });
+      if (myDepth < 0.3 && pressure < 2.5) options.push({ kind: "clear", score: 0.7 + (2.5 - pressure) * 0.2 });
+      let best = null;
+      for (const o of options) {
+        o.score += gauss(m.rng) * noise;
+        if (!best || o.score > best.score) best = o;
+      }
+      act(m, ent, best, dGoal);
+      return best.kind;
+    }
+  </script>
+  <p>Read each score as a sentence of football sense:</p>
+  <ul>
+    <li><strong>Shoot</strong> when close, central, a good shooter, with few bodies in the way. Very close? Even better. Someone on your toes? A bit worse.</li>
+    <li><strong>Pass</strong> to a team-mate further forward (<code>gain</code>), in space, with an open lane, not too far away. A blocked lane costs a lot, a pass back to the keeper costs a little, and a pass to someone offside is usually avoided (80% of the time; the other 20% the passer doesn't notice).</li>
+    <li><strong>Dribble</strong> when there's room ahead and you're a good dribbler.</li>
+    <li><strong>Clear</strong> it upfield when you're deep in your own end under pressure.</li>
+  </ul>
+
+  <h2>Noise and difficulty</h2>
+  <p>
+    Every option gets <code>gauss(m.rng) * noise</code> added before the
+    best is chosen. Without noise the AI would be perfectly predictable:
+    the same situation, the same pass, every time. With it, close calls
+    go either way. The noise also sets the difficulty:
+  </p>
+  <script type="text/plain" data-file="js/soccer/fouls.js">
+    export const difficulties = {
+      easy: { aiNoise: 0.4, aiReact: 0.5, aiSpeed: 0.9, aiTackle: 0.7, intercept: 0.65, keeper: 0.8, label: "Sunday League", userAim: 0.65 },
+      legend: { aiNoise: 0.08, aiReact: 0.14, aiSpeed: 1.05, aiTackle: 1.2, intercept: 1.25, keeper: 1.1, label: "Legend", userAim: 1.3 },
+      pro: { aiNoise: 0.2, aiReact: 0.28, aiSpeed: 1, aiTackle: 1, intercept: 1, keeper: 1, label: "Pro", userAim: 1 },
+    };
+  </script>
+  <p>
+    On Sunday League the computer's choices are blurred by a lot of noise,
+    so it often picks the second- or third-best option. On Legend it
+    nearly always picks the best. Difficulty isn't a separate, cleverer
+    AI: it's one AI with a dial. Its reaction time (<code>aiReact</code>)
+    changes how often each player gets to think, too.
+  </p>
+
+  <div class="tip">
+    <strong>Why scores and not <code>if</code>s?</strong> A tree of
+    <code>if</code>s ("if close to goal, shoot; else if...") gets
+    tangled fast, and every new idea means rewriting it. With scores, a
+    new option is one more <code>options.push</code>, and tuning is just
+    changing numbers.
+  </div>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>In <code>segmentDistance</code>, an opponent stands behind the passer. What is <code>t</code>?</p>
+      <ul>
+        <li>A negative number.</li>
+        <li data-right>0, because <code>t</code> is clamped, so he's measured to the passer.</li>
+        <li>1</li>
+      </ul>
+      <p class="why">Clamping keeps the closest point on the segment itself.</p>
+    </div>
+    <div class="q">
+      <p>Two options score 1.20 and 1.18. On Pro, which is picked?</p>
+      <ul>
+        <li>Always the 1.20 option.</li>
+        <li data-right>Either: the noise added to each can easily swap them.</li>
+        <li>Neither: options within 0.05 are thrown away.</li>
+      </ul>
+      <p class="why">With <code>aiNoise</code> 0.2, a 0.02 gap is well within the random wobble.</p>
+    </div>
+    <div class="q">
+      <p>How does Legend difficulty make the computer play better?</p>
+      <ul>
+        <li>It uses a completely different AI.</li>
+        <li data-right>Less noise on its choices, quicker reactions, slightly faster players and better tackling.</li>
+        <li>It can see your button presses in advance.</li>
+      </ul>
+      <p class="why">Same decision code, different dials in the <code>difficulties</code> table.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="soccer-referee">
+  <p>
+    A football game needs a referee. Homegrown Soccer splits the job in
+    two: pure rules functions in <code>setpieces.js</code> and
+    <code>fouls.js</code> that only answer questions, and
+    <code>referee.js</code>, which asks them at the right moments and
+    changes the match. The rules are the interesting part, because they're
+    football's laws written as code.
+  </p>
+
+  <h2>Offside</h2>
+  <p>
+    An attacker is offside if, when a team-mate plays the ball, he's in
+    the opponents' half, nearer their goal line than the ball, and nearer
+    it than the second-last defender (the keeper is usually the last).
+  </p>
+  <script type="text/plain" data-file="js/soccer/setpieces.js">
+    // Progress from the side's own goal line (0) to the goal it attacks (1).
+    export function progress(x, dir) {
+      return dir > 0 ? x / pitch.length : 1 - x / pitch.length;
+    }
+
+    export function offsideFlags(attackers, defenders, ballX, dir) {
+      const depth = (x) => progress(x, dir);
+      const defDepths = defenders.map((d) => depth(d.x)).sort((a, b) => b - a);
+      const secondLast = defDepths[1] ?? defDepths[0] ?? 1;
+      const ballDepth = depth(ballX);
+      const flags = new Set();
+      for (const a of attackers) {
+        const d = depth(a.x);
+        if (d > 0.5 && d > ballDepth + 0.002 && d > secondLast + 0.002) flags.add(a.id);
+      }
+      return flags;
+    }
+  </script>
+  <ul>
+    <li><strong><code>progress</code> again.</strong> Converting every position to "how far towards the goal we attack" means there's no separate code for the side going left.</li>
+    <li><strong>The second-last defender</strong> is the second-biggest depth: sort the defenders deepest first and take index 1.</li>
+    <li><strong>The tiny <code>0.002</code></strong> (about 20 cm) means level is onside, as in the real law.</li>
+  </ul>
+  <p>
+    Offside is judged <em>when the pass is played</em>, not when it's
+    received. So <code>kickBall</code> records the flags at the moment of
+    the kick, onto the ball:
+  </p>
+  <script type="text/plain" data-file="js/soccer/kicks.js">
+    b.offside = { flags: offsideFlags(mates, opps, b.x, side.dir), side: ent.side };
+  </script>
+  <p>
+    Later, when a player touches the ball, <code>onTouch</code> in
+    <code>referee.js</code> checks whether he was one of the flagged ids.
+    A striker who was offside can run back onside and still be given
+    offside, exactly as on a real pitch.
+  </p>
+
+  <h2>Out of play</h2>
+  <script type="text/plain" data-file="js/soccer/setpieces.js">
+    export function restartForExit(x, y, lastSide, dirs) {
+      if (y < 0 || y > pitch.width) {
+        return { side: 1 - lastSide, type: "throw", x: Math.max(1, Math.min(pitch.length - 1, x)), y: y < 0 ? 0 : pitch.width };
+      }
+      const right = x > pitch.length;
+      // The side defending that end is the one attacking the other way.
+      const defender = dirs[0] > 0 === right ? 1 : 0;
+      if (lastSide === defender) {
+        return { side: 1 - defender, type: "corner", x: right ? pitch.length : 0, y: y < midY ? 0 : pitch.width };
+      }
+      return { side: defender, type: "goalkick", x: right ? pitch.length - pitch.boxDepth : pitch.boxDepth, y: midY + (y < midY ? -4 : 4) };
+    }
+  </script>
+  <p>
+    Over a touchline: a throw-in to the other side. Over a goal line: a
+    corner if the defenders put it out, a goal kick if the attackers did.
+    The function doesn't change anything; it returns a description, and
+    <code>setupRestart</code> uses that to place the players.
+  </p>
+
+  <h2>Tackles as probabilities</h2>
+  <script type="text/plain" data-file="js/soccer/fouls.js">
+    export function tackleOutcome({ behind = 0, carrier, jockey = false, kind = "stand", skill = 1, tackler }, rng) {
+      const edge = (tackler.defending - carrier.dribbling) / 110 + (tackler.physical - carrier.physical) / 400;
+      let win = 0.5 + edge + (jockey ? 0.12 : 0) + (kind === "slide" ? 0.08 : 0) - behind * 0.3;
+      win = clamp(win * skill, 0.08, 0.92);
+      const won = rng() < win;
+      let foulChance = kind === "slide" ? 0.1 + behind * 0.55 : 0.04 + behind * 0.35;
+      if (!won) foulChance += kind === "slide" ? 0.22 : 0.1;
+      // ... foul, then card, then injury, each a roll ...
+      return { card, foul, injury, won: won && !foul };
+    }
+  </script>
+  <p>
+    A tackle starts at an even chance and is pushed up or down: better
+    defending than his dribbling, more strength, holding your shape first
+    (jockeying), going to ground. Coming from <em>behind</em> makes winning
+    harder and fouling much likelier. The chance is clamped between 8% and
+    92%, so nothing is ever certain. Then the dice decide, using the
+    match's <code>rng</code>.
+  </p>
+
+  <h2>Cards add up</h2>
+  <script type="text/plain" data-file="js/soccer/fouls.js">
+    export function addCard(cards, card) {
+      if (card === "red") return { red: true, second: false, yellow: cards.yellow };
+      const yellow = cards.yellow + 1;
+      return { red: yellow >= 2, second: yellow >= 2, yellow };
+    }
+  </script>
+  <p>
+    <code>addCard</code> doesn't change the cards it's given; it returns a
+    new record. Two yellows make a red, and <code>second</code> remembers
+    why, so the banner can say "SECOND YELLOW" instead of "RED CARD". Small
+    pure functions like these are exactly the ones the game's test files
+    check.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>A striker is offside when the pass is played, then jogs back onside before he receives it. Is he offside?</p>
+      <ul>
+        <li>No, he's onside when he touches it.</li>
+        <li data-right>Yes: the flags were recorded on the ball when the pass was kicked.</li>
+        <li>Only if the keeper saw him.</li>
+      </ul>
+      <p class="why"><code>kickBall</code> stores the flags; <code>onTouch</code> checks them later.</p>
+    </div>
+    <div class="q">
+      <p>The ball goes over the goal line, last touched by the defending side. What does <code>restartForExit</code> give?</p>
+      <ul>
+        <li>A goal kick to the defenders.</li>
+        <li data-right>A corner to the attackers.</li>
+        <li>A throw-in.</li>
+      </ul>
+      <p class="why"><code>lastSide === defender</code>, so it's a corner for <code>1 - defender</code>.</p>
+    </div>
+    <div class="q">
+      <p>A player on one yellow card gets another. What does <code>addCard</code> return?</p>
+      <ul>
+        <li><code>{ red: false, second: false, yellow: 2 }</code></li>
+        <li data-right><code>{ red: true, second: true, yellow: 2 }</code></li>
+        <li><code>{ red: true, second: false, yellow: 1 }</code></li>
+      </ul>
+      <p class="why">Two yellows make a red, and <code>second</code> records that it came that way.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="soccer-replay">
+  <p>
+    After every goal you see it again. To replay the last few seconds,
+    the game must have been recording all along, but it can't keep every
+    frame of a whole match. The answer is a <strong>ring buffer</strong>.
+  </p>
+
+  <h2>A fixed number of slots</h2>
+  <script type="text/plain" data-file="js/soccer/replay.js">
+    export function createReplay(capacity = 240) {
+      return { capacity, frames: new Array(capacity), next: 0, size: 0 };
+    }
+
+    export function pushFrame(buffer, frame) {
+      buffer.frames[buffer.next] = frame;
+      buffer.next = (buffer.next + 1) % buffer.capacity;
+      buffer.size = Math.min(buffer.capacity, buffer.size + 1);
+    }
+  </script>
+  <ul>
+    <li><strong>The array never grows.</strong> It's made with all 240 slots up front.</li>
+    <li><strong><code>next</code></strong> is where the next frame will be written. <code>% buffer.capacity</code> wraps it from 239 back to 0, so it goes round and round like the hand of a clock.</li>
+    <li><strong>Once it's full</strong>, each new frame overwrites the oldest one. <code>size</code> stops at the capacity.</li>
+  </ul>
+  <p>
+    Compare that with <code>frames.push(frame)</code> and
+    <code>frames.shift()</code> to drop the oldest: <code>shift</code>
+    moves every other item down one place, every time. The ring buffer
+    just writes into one slot.
+  </p>
+
+  <h2>Reading it back in order</h2>
+  <script type="text/plain" data-file="js/soccer/replay.js">
+    // The stored frames, oldest first.
+    export function framesOf(buffer) {
+      const out = [];
+      const start = (buffer.next - buffer.size + buffer.capacity) % buffer.capacity;
+      for (let i = 0; i < buffer.size; i += 1) out.push(buffer.frames[(start + i) % buffer.capacity]);
+      return out;
+    }
+  </script>
+  <p>
+    The oldest frame is <code>size</code> slots behind <code>next</code>.
+    Going backwards can go below zero, so the capacity is added before
+    taking <code>%</code>, keeping the answer in range. Then it reads
+    forwards, wrapping round the end.
+  </p>
+
+  <h2>Small snapshots</h2>
+  <p>
+    A replay doesn't need the whole match object, just enough to draw it:
+  </p>
+  <script type="text/plain" data-file="js/soccer/replay.js">
+    const round1 = (v) => Math.round(v * 10) / 10;
+
+    export function snapshot(m) {
+      return {
+        ball: [round1(m.ball.x), round1(m.ball.y), round1(m.ball.z)],
+        players: m.players.filter((p) => p.onPitch).map((p) => [
+          p.side, round1(p.x), round1(p.y), Math.round(p.face * 10) / 10, p.anim, Math.round(p.animT * 10) / 10, p.num,
+        ]),
+      };
+    }
+  </script>
+  <p>
+    Each player becomes a short array instead of an object with forty
+    fields, and positions are rounded to 10 cm (invisible at 8 pixels a
+    metre). A frame is pushed every second step, 30 a second, so 240
+    frames hold the last 8 seconds:
+  </p>
+  <script type="text/plain" data-file="js/soccer/match.js">
+    if (m.replay && m.steps % 2 === 0 && (m.phase === "play" || m.phase === "dead" || m.phase === "goal")) {
+      pushFrame(m.replay, snapshot(m));
+    }
+  </script>
+  <p>
+    When a goal goes in, <code>goalFor</code> copies the frames out with
+    <code>framesOf</code>. During the <code>replay</code> phase,
+    <code>m.replayIdx</code> counts forward 30 frames a second and the
+    renderer draws from the snapshot instead of the live match. Pressing
+    any button skips it. The buffer is emptied whenever play restarts after
+    a stoppage (a throw-in, a corner, a free kick), so a replay only shows
+    the passage of play since the last one.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>A buffer has capacity 240 and <code>next</code> is 239. After one more <code>pushFrame</code>, what is <code>next</code>?</p>
+      <ul>
+        <li>240</li>
+        <li data-right>0</li>
+        <li>239</li>
+      </ul>
+      <p class="why">(239 + 1) % 240 is 0: it wraps round to the first slot.</p>
+    </div>
+    <div class="q">
+      <p>Why not keep a normal array and <code>shift()</code> off the oldest frame?</p>
+      <ul>
+        <li>Arrays can't hold more than 240 items.</li>
+        <li data-right><code>shift</code> moves every other item each time; the ring buffer only writes one slot.</li>
+        <li><code>shift</code> removes the newest frame.</li>
+      </ul>
+      <p class="why">The ring buffer does the same job with a fixed amount of memory and work.</p>
+    </div>
+    <div class="q">
+      <p>How many seconds does a 240-frame buffer hold, with a frame every other 1/60 s step?</p>
+      <ul>
+        <li>4</li>
+        <li data-right>8</li>
+        <li>240</li>
+      </ul>
+      <p class="why">30 frames a second, so 240 frames is 8 seconds.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="soccer-input">
+  <p>
+    Homegrown Soccer has thirteen actions, and every one of them can be
+    moved to a different key or gamepad button. That only works if the
+    game never asks "is K pressed?". It asks "is <em>shoot</em> pressed?"
+    and a table says which key that is.
+  </p>
+
+  <h2>Bindings are data</h2>
+  <script type="text/plain" data-file="js/soccer/controls.js">
+    export const defaultKeyboard = {
+      down: "KeyS",
+      left: "KeyA",
+      lob: "KeyI",
+      pass: "KeyJ",
+      pause: "Escape",
+      right: "KeyD",
+      shield: "KeyO",
+      shoot: "KeyK",
+      skill: "KeyU",
+      sprint: "ShiftLeft",
+      switch: "Space",
+      through: "KeyL",
+      up: "KeyW",
+    };
+  </script>
+  <p>
+    The values are <code>KeyboardEvent.code</code> names, which describe
+    the key's <em>position</em> ("KeyW" is the key where W sits on a UK or
+    US keyboard) rather than the letter it types. On a French keyboard,
+    where that key types Z, the controls are still in the same place under
+    your fingers.
+  </p>
+
+  <h2>Remapping by swapping</h2>
+  <script type="text/plain" data-file="js/soccer/controls.js">
+    export function remap(bindings, device, action, code) {
+      const set = { ...bindings[device] };
+      const old = set[action];
+      for (const id of Object.keys(set)) {
+        if (id !== action && set[id] === code) set[id] = old;
+      }
+      set[action] = code;
+      return { ...bindings, [device]: set };
+    }
+  </script>
+  <p>
+    If you put "shoot" on the J key, and J was "pass", then "pass" gets
+    shoot's old key. The two swap, so no action is ever left with no key.
+    Notice that <code>remap</code> copies the objects with
+    <code>...</code> and returns new ones rather than changing the old
+    ones; the controls screen saves the result straight to
+    <code>localStorage</code>.
+  </p>
+  <script type="text/plain" data-file="js/soccer/controls.js">
+    // Fills any action a stored set is missing (an older save, say).
+    export function normalise(bindings) {
+      const fresh = defaultBindings();
+      if (!bindings) return fresh;
+      return {
+        keyboard: { ...fresh.keyboard, ...(bindings.keyboard ?? {}) },
+        pad: { ...fresh.pad, ...(bindings.pad ?? {}) },
+      };
+    }
+  </script>
+  <p>
+    Spreading the defaults first and the saved bindings second means
+    saved keys win, but any action added in a later version of the game
+    still gets its default key.
+  </p>
+
+  <h2>Held, pressed and released</h2>
+  <p>
+    Each frame, <code>input.js</code> turns raw keys and gamepad buttons
+    into three sets of <em>actions</em>:
+  </p>
+  <script type="text/plain" data-file="js/soccer/input.js">
+    frame() {
+      const bindings = getBindings();
+      const held = padHeld(bindings, pad());
+      for (const code of new Set([...keys, ...taps])) {
+        for (const id of actionsForKey(bindings, code)) held.add(id);
+      }
+      taps.clear();
+      const pressed = new Set([...held].filter((id) => !prev.has(id)));
+      const released = new Set([...prev].filter((id) => !held.has(id)));
+      prev = held;
+      return { held, move: moveVector(held), pressed, released };
+    },
+  </script>
+  <ul>
+    <li><strong><code>held</code></strong>: actions down right now, from the keyboard and the gamepad together.</li>
+    <li><strong><code>pressed</code></strong>: held now but not last frame. <strong><code>released</code></strong>: held last frame but not now. Both come from comparing this frame's set with the last one, <code>prev</code>.</li>
+    <li><strong><code>taps</code></strong> catches a key that went down and up again between two frames. Without it, a very quick tap would never be seen as held, so it would never count as pressed.</li>
+    <li><strong><code>moveVector</code></strong> turns the four direction actions into a direction of length 1, so moving diagonally isn't faster than moving straight.</li>
+  </ul>
+
+  <h2>Hold to charge</h2>
+  <p>
+    With pressed and released sets, "hold to shoot harder" is a few lines
+    in <code>user.js</code>:
+  </p>
+  <script type="text/plain" data-file="js/soccer/user.js">
+    if (pressed.has("shoot")) {
+      u.charging = "shot";
+      u.charge = 0;
+    }
+    if (u.charging === "shot") {
+      u.charge = Math.min(1, u.charge + dt * 1.05);
+      if (released.has("shoot") || !held.has("shoot")) {
+        u.charging = null;
+        shoot(m, ent, Math.max(0.2, u.charge), aimY(move), held.has("skill") ? "finesse" : "normal");
+      }
+      return;
+    }
+  </script>
+  <p>
+    The press starts a charge, every step while it's held adds to it (full
+    power after about a second), and the release fires the shot.
+    <code>Math.max(0.2, ...)</code> means even a quick tap has some power
+    behind it. Holding "skill" as well turns it into a curling finesse
+    shot.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>"pass" is on J and "shoot" is on K. You remap "pass" to K. What happens to "shoot"?</p>
+      <ul>
+        <li>It's left with no key.</li>
+        <li data-right>It moves to J, pass's old key.</li>
+        <li>Both actions share K.</li>
+      </ul>
+      <p class="why"><code>remap</code> gives any action already on that key the old key of the one being moved.</p>
+    </div>
+    <div class="q">
+      <p>Last frame <code>held</code> was {up, sprint}. This frame it's {up, pass}. What's <code>pressed</code>?</p>
+      <ul>
+        <li>{up, pass}</li>
+        <li data-right>{pass}</li>
+        <li>{sprint}</li>
+      </ul>
+      <p class="why">Only "pass" is new. "sprint" is in <code>released</code>.</p>
+    </div>
+    <div class="q">
+      <p>Why does <code>normalise</code> spread the defaults first and the saved bindings second?</p>
+      <ul>
+        <li>To reset every key to the default.</li>
+        <li data-right>Saved keys override the defaults, while actions missing from an old save still get a key.</li>
+        <li>Because spreads must be in alphabetical order.</li>
+      </ul>
+      <p class="why">Later properties in an object spread win.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="soccer-season">
+  <p>
+    A manager career is a season of 15 or 30 league matchdays plus a cup.
+    You play your own matches live, but the other seven league games each
+    matchday still need results, and the whole season has to survive
+    closing the browser. This last lesson covers the fixture list, the
+    table, the quick "ratings sim" for everyone else's games, and saving.
+  </p>
+
+  <h2>Everyone plays everyone</h2>
+  <script type="text/plain" data-file="js/soccer/league.js">
+    // Circle-method round robin: n-1 rounds of n/2 pairs, everyone plays once a
+    // round. Home and away alternate so nobody gets a long run of either.
+    export function roundRobin(n) {
+      const teams = [...Array(n).keys()];
+      const rounds = [];
+      for (let r = 0; r < n - 1; r += 1) {
+        const round = [];
+        for (let i = 0; i < n / 2; i += 1) {
+          const a = teams[i];
+          const b = teams[n - 1 - i];
+          round.push((r + i) % 2 === 0 ? [a, b] : [b, a]);
+        }
+        rounds.push(round);
+        teams.splice(1, 0, teams.pop());
+      }
+      return rounds;
+    }
+  </script>
+  <p>
+    Picture the 16 clubs sitting round a table. Each round, the first
+    plays the last, the second plays the second-last, and so on inwards.
+    Then everyone except club 0 shuffles one seat round
+    (<code>teams.splice(1, 0, teams.pop())</code> takes the last club and
+    puts it in seat 1). After 15 rounds, every pair has met exactly once.
+    A "full" season plays the same rounds again with home and away
+    swapped.
+  </p>
+
+  <h2>Sorting the table</h2>
+  <script type="text/plain" data-file="js/soccer/league.js">
+    // Rows sorted by points, then goal difference, then goals scored, then the
+    // club index so the order is always the same.
+    export function sortedTable(table) {
+      return Object.values(table).sort((a, b) => {
+        return b.points - a.points || (b.gf - b.ga) - (a.gf - a.ga) || b.gf - a.gf || a.club - b.club;
+      });
+    }
+  </script>
+  <p>
+    A sort compare function returns a negative number, zero or a positive
+    number. Chaining with <code>||</code> means "if this comparison is a
+    tie (0), try the next": points, then goal difference, then goals
+    scored. The last tie-breaker, the club's index, can never be equal, so
+    the order is always the same.
+  </p>
+
+  <h2>The ratings sim</h2>
+  <p>
+    Running the full match engine for seven other games each matchday
+    would take a while, so other games use a quick statistical model. Each
+    side gets an <strong>expected goals</strong> figure from its attack
+    against the other's defence, and the actual goals are drawn from a
+    <strong>Poisson distribution</strong>, the classic model for "how many
+    times does a rare thing happen in a fixed time":
+  </p>
+  <script type="text/plain" data-file="js/soccer/sim.js">
+    export function expectedGoals(a, b, { home = false, mentA = 0, mentB = 0 } = {}) {
+      const base = 1.32 * Math.exp((a.att - b.def) * 0.045);
+      const mentality = 1 + mentA * 0.12 + mentB * 0.1;
+      return clamp(base * mentality + (home ? 0.14 : -0.04), 0.15, 5);
+    }
+
+    export function poisson(rng, lambda) {
+      const limit = Math.exp(-lambda);
+      let k = 0;
+      let p = rng();
+      while (p > limit && k < 12) {
+        k += 1;
+        p *= rng();
+      }
+      return k;
+    }
+  </script>
+  <ul>
+    <li><strong>Evenly matched sides</strong> expect about 1.3 goals each. <code>Math.exp</code> turns a rating gap into a multiplier: each point of attack over the other side's defence adds about 4.6%.</li>
+    <li><strong>Home advantage</strong> is a small bonus, and attacking mentality adds goals at both ends.</li>
+    <li><strong><code>poisson</code></strong> keeps multiplying random numbers until the product drops below <code>e<sup>-λ</sup></code>; how many multiplications that took is the number of goals. It's a neat old method (Knuth's) that needs only a random number generator.</li>
+  </ul>
+  <p>
+    The sim also picks scorers, weighted by role and shooting, so the
+    Golden Boot race includes players from games you never watched.
+  </p>
+
+  <h2>Three save slots</h2>
+  <script type="text/plain" data-file="js/soccer/save.js">
+    export function slotKey(scope, slot) {
+      return `soccer:${scope}:slot${slot}`;
+    }
+
+    function writeRaw(storage, key, value) {
+      try {
+        storage.setItem(key, JSON.stringify(value));
+        return true;
+      } catch {
+        // Storage full or blocked: the game carries on unsaved.
+        return false;
+      }
+    }
+
+    export function readSlot(storage, scope, slot) {
+      const raw = readRaw(storage, slotKey(scope, slot));
+      if (!raw || raw.deletedAt || raw.version !== careerVersion) return null;
+      return raw;
+    }
+
+    export function deleteSlot(storage, scope, slot, now = Date.now()) {
+      writeRaw(storage, slotKey(scope, slot), { deletedAt: now });
+    }
+  </script>
+  <ul>
+    <li><strong>The key includes who's signed in</strong> (<code>scope</code>), so two people sharing a computer don't share careers.</li>
+    <li><strong><code>storage</code> is an argument.</strong> In the game it's <code>localStorage</code>; in the tests it's a tiny pretend storage made from a <code>Map</code>. Another seam that keeps the rules testable.</li>
+    <li><strong><code>try</code>/<code>catch</code></strong>: a full or blocked storage shouldn't crash a match.</li>
+    <li><strong>A deleted slot keeps a tombstone</strong>, <code>{ deletedAt }</code>, the same convention as the arcade's other games, and a save from an older, incompatible version (<code>careerVersion</code>) is treated as empty rather than loaded half-broken.</li>
+  </ul>
+
+  <div class="tip">
+    <strong>The whole game, in one sentence:</strong> a page of screens
+    over one small canvas, rules and an engine that never touch the page
+    (so they can be tested), a fixed 60 Hz step through a state machine of
+    phases, a pitch in metres drawn with a tilt and a following camera,
+    real ball physics used both to move the ball and to predict it,
+    players who hold a shape, take jobs and score their options, a referee
+    made of small pure functions, a ring buffer for replays, controls as
+    data, and a season built from a round robin, a Poisson sim and three
+    save slots.
+  </div>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>How many rounds does <code>roundRobin(16)</code> make, and how many matches in each?</p>
+      <ul>
+        <li>16 rounds of 16 matches.</li>
+        <li data-right>15 rounds of 8 matches.</li>
+        <li>8 rounds of 15 matches.</li>
+      </ul>
+      <p class="why">n - 1 rounds of n / 2 pairs: every club plays the other 15 once.</p>
+    </div>
+    <div class="q">
+      <p>Two clubs are level on points. What decides which is higher in <code>sortedTable</code>?</p>
+      <ul>
+        <li>Alphabetical order.</li>
+        <li data-right>Goal difference, then goals scored, then club index.</li>
+        <li>Whoever won the last match between them.</li>
+      </ul>
+      <p class="why"><code>b.points - a.points</code> is 0, so <code>||</code> moves on to the next comparison.</p>
+    </div>
+    <div class="q">
+      <p>Why does <code>readSlot</code> take <code>storage</code> as an argument instead of using <code>localStorage</code> directly?</p>
+      <ul>
+        <li>To make it faster.</li>
+        <li data-right>So tests can pass in a pretend storage and run without a browser.</li>
+        <li>Because <code>localStorage</code> can only be used once.</li>
+      </ul>
+      <p class="why">The same idea as passing in <code>rng</code>: the function uses whatever it's handed.</p>
+    </div>
+  </div>
+</section>
+
+</main>
+</div>
+<script type="module" src="js/lessons.js"></script>
+</body>
+</html>

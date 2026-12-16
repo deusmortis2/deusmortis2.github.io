@@ -638,3 +638,13 @@ a:focus-visible {
     grid-template-rows: auto 340px auto 300px;
   }
 }
+
+/* Shown in place of a lesson's heading when course.js doesn't list it. */
+.lesson-error {
+  margin: 0 0 20px;
+  padding: 14px 18px;
+  border-radius: 4px;
+  background: #3a1016;
+  color: var(--red);
+  font-weight: 700;
+}

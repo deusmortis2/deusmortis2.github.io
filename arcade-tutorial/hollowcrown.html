@@ -1,0 +1,2487 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
+<link rel="stylesheet" href="css/tutorial.css">
+<title>Hollowcrown | Arcade Tutorial</title>
+</head>
+<body data-course="hollowcrown">
+<header class="topbar">
+  <a class="brand" href="index.html">ARCADE TUTORIAL</a>
+  <nav>
+    <a href="index.html">Course map</a>
+  </nav>
+</header>
+<div class="lesson-layout">
+<nav class="sidebar" aria-label="Lessons in this course">
+  <h2></h2>
+  <ol class="steps"></ol>
+</nav>
+<main class="lesson">
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hollow-tour">
+  <p>
+    Hollowcrown is a top-down action-adventure in the style of the 16-bit
+    games of the early nineties. You play Wren Ashvale, the last
+    Thornwarden of the village of Mossgate. The Gloam King has torn the ten
+    Embers out of the Hollowcrown, and Wren must cross ten realms (woods,
+    desert, marsh, glacier and more), beat each realm's guardian and bring
+    the Embers home. Each realm has a few overworld screens, a dungeon full
+    of puzzles, a new item and a boss.
+  </p>
+  <p>
+    It is different from the other courses' games in two ways. First, it
+    is a <strong>standalone game</strong>, not part of the arcade, so
+    there's no copy on the site to play. It runs by simply opening its
+    <code>index.html</code> in a browser: no server, no build step, no
+    downloads. Second, it has <strong>no image or sound files at
+    all</strong>. Every sprite, tile, sound effect and tune is made by
+    JavaScript while the game starts. That makes it a wonderful game to
+    learn from: everything you see and hear is code you can read.
+  </p>
+  <p>
+    Hollowcrown is still being built, so this course sticks to the core
+    systems that hold it up: the loop, input, rooms, collision, the pixel
+    painter, sound, monsters, bosses, saving and testing. The details of
+    individual realms may well change; the ideas won't.
+  </p>
+
+  <h2>The whole page</h2>
+  <script type="text/plain" data-lang="html" data-file="index.html">
+    <canvas id="screen" width="256" height="224"></canvas>
+    <script src="js/core.js"><\/script>
+    <script src="js/gfx.js"><\/script>
+    <script src="js/audio.js"><\/script>
+    <script src="js/hero_art.js"><\/script>
+    <script src="js/tiles.js"><\/script>
+    <script src="js/items.js"><\/script>
+    <script src="js/props.js"><\/script>
+    <script src="js/ai.js"><\/script>
+    <script src="js/monsters1.js"><\/script>
+    <script src="js/monsters2.js"><\/script>
+    <script src="js/bosses.js"><\/script>
+    <script src="js/rooms.js"><\/script>
+    <script src="js/worlds.js"><\/script>
+    <script src="js/hero.js"><\/script>
+    <script src="js/game.js"><\/script>
+    <script src="js/render.js"><\/script>
+    <script src="js/ui.js"><\/script>
+    <script src="js/main.js"><\/script>
+    <script>HC.start();<\/script>
+  </script>
+  <p>
+    That's the entire body: one canvas and a list of scripts. The style
+    sheet in the <code>&lt;head&gt;</code> is only a few lines, and the
+    important one is <code>image-rendering: pixelated</code>, which tells the browser
+    to keep pixels sharp and square when the canvas is shown bigger.
+  </p>
+
+  <h2>Things to notice</h2>
+  <ul>
+    <li><strong><code>256 by 224</code></strong> is the resolution of the 16-bit consoles Hollowcrown is paying tribute to. The game always draws at this tiny size and is scaled up to fill the window.</li>
+    <li><strong>Plain scripts, not modules.</strong> The other big games in this tutorial use <code>import</code>. But browsers refuse to load JavaScript modules from a page opened as a file (a <code>file://</code> address), and Hollowcrown promises to run with a double-click. Plain <code>&lt;script src&gt;</code> tags work anywhere.</li>
+    <li><strong>The order matters.</strong> Plain scripts run one after another, top to bottom. <code>core.js</code> goes first because everything else uses it, and <code>main.js</code> goes last because it starts the game.</li>
+    <li><strong>One line to start</strong>: <code>HC.start()</code>. Every file adds its part to one shared object called <code>HC</code>, and the last line switches it on.</li>
+  </ul>
+
+  <h2>One namespace: <code>HC</code></h2>
+  <p>
+    Without modules, every top-level variable in every script would share
+    one global space, and two files that both said <code>var G</code>
+    would trample each other. Hollowcrown avoids that with a single global
+    object, made on the first line of <code>core.js</code>:
+  </p>
+  <script type="text/plain" data-file="js/core.js">
+    var HC = window.HC = window.HC || {};
+
+    HC.W = 256; HC.H = 224; HC.TS = 16; HC.COLS = 16; HC.ROWS = 11; HC.HUD = 48;
+    HC.PW = 256; HC.PH = 176; // play-field size
+    HC.DIRS = [[0, 1], [0, -1], [-1, 0], [1, 0]]; // down, up, left, right
+    HC.DOWN = 0; HC.UP = 1; HC.LEFT = 2; HC.RIGHT = 3;
+  </script>
+  <p>
+    Every other file is wrapped in a function that runs straight away,
+    called an <strong>IIFE</strong> (an "immediately invoked function
+    expression"):
+  </p>
+  <script type="text/plain" data-file="js/gfx.js">
+    (function () {
+      var G = HC.gfx = {};
+
+      G.canvas = function (w, h) {
+        var c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        return c;
+      };
+      // ... the rest of the graphics helpers
+    })();
+  </script>
+  <p>
+    Variables made with <code>var</code> inside the function, like
+    <code>G</code>, are private to that file. Anything meant for other
+    files is hung on <code>HC</code>: here, <code>HC.gfx</code>. It's the
+    same idea as modules (private by default, shared on purpose), built
+    by hand. Each file adds one or two branches:
+    <code>HC.input</code>, <code>HC.audio</code>, <code>HC.MONSTERS</code>,
+    <code>HC.G</code> (the game itself) and so on.
+  </p>
+
+  <h2>The screen in numbers</h2>
+  <p>
+    Those constants describe the whole screen. A tile is 16 pixels
+    (<code>TS</code>). A room is 16 tiles across and 11 down, which is
+    256 by 176 pixels: the <strong>play field</strong>. The 48 pixels left
+    over at the top of the 224-pixel screen are the <strong>HUD</strong>,
+    where the hearts, glints (money) and equipped item live.
+    <code>HC.DIRS</code> lists the four directions as steps of
+    <code>[x, y]</code>, and the game always numbers them the same way:
+    <strong>0 down, 1 up, 2 left, 3 right</strong>. You'll see those
+    numbers everywhere.
+  </p>
+
+  <div class="tip">
+    <strong>About the excerpts:</strong> Hollowcrown is written very
+    compactly, often with several statements on one line, and in the
+    older style of <code>var</code> and <code>function</code> rather than
+    <code>let</code>, <code>const</code> and arrow functions (they behave
+    the same here). The excerpts in this course are the real code, spread
+    over more lines so they're easier to read, with less important parts
+    cut and marked <code>// ...</code>.
+  </div>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Why does Hollowcrown load plain scripts instead of JavaScript modules?</p>
+      <ul>
+        <li>Modules are slower.</li>
+        <li data-right>Browsers won't load modules from a page opened as a file, and the game must run with a double-click.</li>
+        <li>Modules can't use a canvas.</li>
+      </ul>
+      <p class="why">Modules need the page to be served over http. Plain scripts work from <code>file://</code> too.</p>
+    </div>
+    <div class="q">
+      <p>Why is <code>var G</code> in <code>gfx.js</code> written inside <code>(function () { ... })();</code>?</p>
+      <ul>
+        <li data-right>So <code>G</code> is private to that file and can't clash with another file's variables.</li>
+        <li>So the function can be called again later.</li>
+        <li>Because <code>var</code> only works inside functions.</li>
+      </ul>
+      <p class="why">Variables inside a function belong to it. Only what's put on <code>HC</code> is shared.</p>
+    </div>
+    <div class="q">
+      <p>How big is one room in pixels?</p>
+      <ul>
+        <li>256 by 224</li>
+        <li data-right>256 by 176</li>
+        <li>16 by 11</li>
+      </ul>
+      <p class="why">16 tiles of 16 pixels across, 11 down. The other 48 pixels of the screen's height are the HUD.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hollow-loop">
+  <p>
+    Like every action game, Hollowcrown has a loop that updates and draws
+    the world many times a second. But it isn't built like the loops in the
+    other courses, which multiply every speed by <code>dt</code>, the time
+    since the last frame. Hollowcrown uses a <strong>fixed step</strong>.
+    Here is the whole of <code>HC.start</code>:
+  </p>
+  <script type="text/plain" data-file="js/main.js">
+    HC.start = function () {
+      var display = document.getElementById('screen');
+      HC.boot(display);
+      HC.input.attach(window);
+      window.addEventListener('resize', HC.resize);
+      HC.resize();
+      var last = performance.now(), acc = 0, STEP = 1000 / 60;
+      function loop(now) {
+        acc += Math.min(100, now - last); last = now;
+        var n = 0;
+        while (acc >= STEP && n < 4) { HC.step(); acc -= STEP; n++; }
+        HC.drawFrame();
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+    };
+  </script>
+
+  <h2>Counting in frames</h2>
+  <p>
+    Look at how the rest of the game measures time and speed. Wren walks
+    at <code>SPEED = 1.25</code> pixels <em>per step</em>. A sword swing
+    lasts <code>atk = 16</code> steps. After being hurt she flashes for
+    <code>inv = 70</code> steps. Nothing is in seconds. Everything assumes
+    the game advances in equal steps, exactly 60 of them a second, like an
+    old console did.
+  </p>
+  <p>
+    Counting in whole steps is simple and exact: a swing that lasts 16
+    steps always lasts 16 steps, and the sword hits on the same steps every
+    time. The catch is that screens don't all refresh 60 times a second.
+    On a 120 Hz monitor, <code>requestAnimationFrame</code> calls
+    <code>loop</code> 120 times a second, and if every call ran a step the
+    game would play at double speed.
+  </p>
+
+  <h2>The accumulator</h2>
+  <p>
+    So the loop keeps a running total, <code>acc</code>, of real time that
+    hasn't been simulated yet. <code>STEP</code> is how long one step is
+    worth: 1000 / 60, about 16.67 milliseconds. Each time the browser calls
+    <code>loop</code>:
+  </p>
+  <ol>
+    <li>The time since the last call is added to <code>acc</code>.</li>
+    <li>While at least one <code>STEP</code> has built up, run one step and take a <code>STEP</code> away.</li>
+    <li>Whatever is left (less than one step) waits in <code>acc</code> for next time.</li>
+    <li>Draw the current state once.</li>
+  </ol>
+  <p>
+    On a 60 Hz screen that's usually one step per frame. On a 120 Hz
+    screen, about every other frame runs a step and the rest just redraw.
+    On a slow 30 Hz machine, two steps run per frame. Either way the game
+    advances 60 steps every second.
+  </p>
+
+  <h2>Two safety limits</h2>
+  <p>
+    <code>Math.min(100, now - last)</code> stops a huge gap (like coming
+    back to a hidden tab) from being added. Without it, the game would try
+    to catch up on minutes of missed play in one go. And <code>n &lt; 4</code>
+    caps it at four steps per frame. If a computer is so slow that four
+    steps take longer than a frame, it could never catch up, and each frame
+    would owe more steps than the last until the page froze. Game
+    programmers call that the <strong>spiral of death</strong>; the cap
+    simply lets such a machine run slower instead.
+  </p>
+
+  <h2>One step</h2>
+  <script type="text/plain" data-file="js/main.js">
+    HC.step = function () { HC.input.update(); g.update(); HC.ui.update(); };
+  </script>
+  <p>
+    A step reads the controls, moves the game world (<code>g</code> is
+    <code>HC.G</code>, the game object in <code>game.js</code>) and updates
+    the menus and dialogue boxes. The game keeps track of which
+    <strong>scene</strong> it's in with a string, <code>g.scene</code>:
+    <code>'title'</code>, <code>'play'</code>, <code>'dialog'</code>,
+    <code>'pause'</code>, <code>'shop'</code>, <code>'dying'</code>,
+    <code>'gameover'</code> or <code>'ending'</code>. The world only moves
+    in <code>'play'</code>; the first lines of <code>g.update</code> return
+    early otherwise, which is why everything freezes while a dialogue box
+    is open.
+  </p>
+
+  <h2>Drawing small, showing big</h2>
+  <script type="text/plain" data-file="js/main.js">
+    HC.drawFrame = function () {
+      HC.ui.draw(HC.bctx);
+      if (!HC.dctx) return;
+      var s = HC.scale || 1;
+      HC.dctx.imageSmoothingEnabled = false;
+      HC.dctx.drawImage(HC.buffer, 0, 0, HC.W * s, HC.H * s);
+    };
+    HC.resize = function () {
+      var d = HC.display; if (!d) return;
+      var s = Math.max(1, Math.floor(Math.min(window.innerWidth / HC.W, window.innerHeight / HC.H)));
+      HC.scale = s;
+      d.width = HC.W * s; d.height = HC.H * s;
+      d.style.width = HC.W * s + 'px'; d.style.height = HC.H * s + 'px';
+      HC.dctx = G.ctx(d);
+    };
+  </script>
+  <p>
+    Everything is drawn onto <code>HC.buffer</code>, a 256 by 224 canvas
+    that is never put on the page. Then that whole picture is copied onto
+    the visible canvas, stretched by <code>HC.scale</code>. With
+    <code>imageSmoothingEnabled = false</code> the stretch copies pixels
+    as hard-edged squares instead of blurring them.
+  </p>
+  <p>
+    Why <code>Math.floor</code>? The scale is always a <strong>whole
+    number</strong>: 3 or 4, never 3.6. At 3.6 some game pixels would
+    become 3 screen pixels wide and others 4, and the art would look
+    lumpy. A whole-number scale keeps every pixel the same size, at the
+    cost of a little dark border around the game.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>On a 120 Hz screen, roughly how many times a second does <code>HC.step</code> run?</p>
+      <ul>
+        <li>120</li>
+        <li data-right>60</li>
+        <li>It depends on how fast the computer is.</li>
+      </ul>
+      <p class="why">The accumulator only lets a step run once a full <code>STEP</code> (1/60 of a second) of real time has built up.</p>
+    </div>
+    <div class="q">
+      <p>What is the <code>n &lt; 4</code> in the loop for?</p>
+      <ul>
+        <li>To draw four frames per step.</li>
+        <li data-right>To stop a slow computer falling further and further behind until the page freezes.</li>
+        <li>To limit the game to four monsters.</li>
+      </ul>
+      <p class="why">If steps take longer than the time they simulate, catching up is impossible. Capping them lets the game slow down instead.</p>
+    </div>
+    <div class="q">
+      <p>The window is 1000 by 800 pixels. What is <code>HC.scale</code>?</p>
+      <ul>
+        <li>3.9</li>
+        <li data-right>3</li>
+        <li>4</li>
+      </ul>
+      <p class="why">1000 / 256 is about 3.9 and 800 / 224 is about 3.57. The smaller is 3.57, and <code>Math.floor</code> makes it 3.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hollow-input">
+  <p>
+    Hollowcrown plays with a keyboard or a gamepad, and the rest of the
+    game doesn't care which. It never asks "is the Z key down?". It asks
+    "is <code>a</code> down?", where <code>a</code> is a button on an
+    imaginary controller with eight buttons: <code>up</code>,
+    <code>down</code>, <code>left</code>, <code>right</code>,
+    <code>a</code> (sword), <code>b</code> (item), <code>start</code> and
+    <code>select</code>. The input module, <code>HC.input</code> in
+    <code>core.js</code>, turns real keys and pads into those eight.
+  </p>
+
+  <h2>The keyboard</h2>
+  <script type="text/plain" data-file="js/core.js">
+    var keymap = {
+      ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left',
+      ArrowRight: 'right', KeyD: 'right', KeyZ: 'a', KeyJ: 'a', KeyX: 'b', KeyK: 'b',
+      Enter: 'start', Escape: 'start', Space: 'a', ShiftLeft: 'select', KeyM: 'select'
+    };
+    var down = {}, prev = {}, kb = {}, pad = {};
+
+    I.onKey = function (code, isDown) {
+      var n = keymap[code];
+      if (!n) return false;
+      kb[n] = isDown;
+      // ... (the first key press also starts the audio)
+      return true;
+    };
+    I.attach = function (target) {
+      target.addEventListener('keydown', function (e) { if (I.onKey(e.code, true)) e.preventDefault(); });
+      target.addEventListener('keyup', function (e) { if (I.onKey(e.code, false)) e.preventDefault(); });
+      target.addEventListener('blur', function () { for (var k in kb) kb[k] = false; });
+    };
+  </script>
+  <p>
+    <code>e.code</code> names the physical key (<code>KeyW</code>), not the
+    letter it types, so WASD stays in the same place on a French or German
+    keyboard. Several keys can share a button (Z, J and Space are all
+    <code>a</code>). <code>kb</code> just remembers which buttons the
+    keyboard is holding.
+  </p>
+  <p>
+    Two small touches. <code>preventDefault()</code> is only called for
+    the game's own keys, so the arrow keys don't scroll the page but
+    browser shortcuts still work. And when the window loses focus
+    (<code>blur</code>), every key is let go. Otherwise, if you held right
+    and clicked on another window, the browser would never send the
+    <code>keyup</code>, and Wren would walk right forever.
+  </p>
+
+  <h2>The gamepad</h2>
+  <p>
+    Gamepads don't send events for every button. Instead, the game asks
+    for a fresh snapshot of every connected pad, once a step:
+  </p>
+  <script type="text/plain" data-file="js/core.js">
+    function pollPad() {
+      for (var i = 0; i < names.length; i++) pad[names[i]] = false;
+      var nav = typeof navigator !== 'undefined' ? navigator : null;
+      if (!nav || !nav.getGamepads) return;
+      var pads = nav.getGamepads();
+      for (var p = 0; p < pads.length; p++) {
+        var g = pads[p];
+        if (!g) continue;
+        var b = function (i) { return g.buttons[i] && g.buttons[i].pressed; };
+        var ax = g.axes[0] || 0, ay = g.axes[1] || 0;
+        if (b(12) || ay < -0.5) pad.up = true;
+        if (b(13) || ay > 0.5) pad.down = true;
+        if (b(14) || ax < -0.5) pad.left = true;
+        if (b(15) || ax > 0.5) pad.right = true;
+        if (b(0)) pad.a = true;
+        if (b(1) || b(2)) pad.b = true;
+        if (b(9)) pad.start = true;
+        if (b(8) || b(3)) pad.select = true;
+      }
+    }
+  </script>
+  <p>
+    Browsers number the buttons of a "standard" pad the same way whatever
+    the brand: 0 is the bottom face button (A on an Xbox pad), 9 is Start,
+    and 12 to 15 are the D-pad. <code>axes[0]</code> and
+    <code>axes[1]</code> are the left stick, from -1 to 1. The stick only
+    counts once it's pushed past halfway, a <strong>dead zone</strong>: a
+    stick resting at 0.08 because of a worn spring shouldn't make Wren
+    creep across the room. Every pad in the list is read, so any of them
+    can play.
+  </p>
+
+  <h2>Merging, and "pressed" versus "held"</h2>
+  <script type="text/plain" data-file="js/core.js">
+    I.update = function () {
+      pollPad();
+      for (var i = 0; i < names.length; i++) {
+        var n = names[i];
+        prev[n] = down[n];
+        down[n] = !!(kb[n] || pad[n] || I.virt[n]);
+      }
+    };
+    I.virt = {}; // used by tests / scripted input
+    I.held = function (n) { return !!down[n]; };
+    I.pressed = function (n) { return !!down[n] && !prev[n]; };
+    I.released = function (n) { return !down[n] && !!prev[n]; };
+  </script>
+  <p>
+    Once a step, before anything else, <code>I.update</code> works out each
+    button's state: down if the keyboard, <em>or</em> a pad, <em>or</em>
+    <code>I.virt</code> has it. (<code>I.virt</code> is a "virtual
+    controller" that the automated tests press. You'll meet it in the last
+    lesson.) The <code>!!</code> turns anything into a real
+    <code>true</code> or <code>false</code>.
+  </p>
+  <p>
+    Before overwriting <code>down</code>, it copies it into
+    <code>prev</code>. Comparing the two gives three useful questions:
+  </p>
+  <ul>
+    <li><strong><code>held('left')</code></strong>: is it down now? Walking uses this, so Wren walks for as long as you hold the key.</li>
+    <li><strong><code>pressed('a')</code></strong>: is it down now but wasn't last step? Swinging the sword uses this, so holding Z swings once, not sixty times a second.</li>
+    <li><strong><code>released('a')</code></strong>: was it down last step but not now?</li>
+  </ul>
+  <p>
+    Because the answers only change in <code>I.update</code>, every part of
+    the game sees the same controller for a whole step, however many times
+    it asks. A key that goes down halfway through a step can't confuse
+    anything.
+  </p>
+
+  <h2>The first key press</h2>
+  <p>
+    Browsers won't let a page make sound until the player has interacted
+    with it. So the first key or pad press calls everything registered with
+    <code>I.onFirstInput</code>, and <code>main.js</code> uses that to
+    switch the audio on. That's why the README says "Audio starts after
+    your first key press".
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>The player holds Z for a whole second. On how many steps is <code>I.pressed('a')</code> true?</p>
+      <ul>
+        <li>60</li>
+        <li data-right>1</li>
+        <li>0, because Z isn't <code>a</code>.</li>
+      </ul>
+      <p class="why"><code>pressed</code> needs <code>a</code> to be down now and not down last step, which only happens on the first step.</p>
+    </div>
+    <div class="q">
+      <p>Why does the game clear <code>kb</code> when the window fires <code>blur</code>?</p>
+      <ul>
+        <li>To save memory.</li>
+        <li data-right>Keys let go while the window is in the background never send a <code>keyup</code>, so they'd look stuck.</li>
+        <li>To pause the game.</li>
+      </ul>
+      <p class="why">If you're holding right when you click away, the release happens in another window. Clearing everything is the safe guess.</p>
+    </div>
+    <div class="q">
+      <p>A gamepad's stick reads <code>axes[0] = 0.3</code>. Does Wren move right?</p>
+      <ul>
+        <li>Yes, slowly.</li>
+        <li data-right>No: the stick has to be past 0.5 to count.</li>
+        <li>Only if button 15 is pressed too.</li>
+      </ul>
+      <p class="why">The dead zone ignores small pushes, so a slightly off-centre stick doesn't move the hero.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hollow-rooms">
+  <p>
+    Every screen in Hollowcrown is one <strong>room</strong>: 16 tiles
+    across by 11 down. And every room starts life as eleven strings of
+    sixteen characters in <code>rooms.js</code>, a
+    <strong>template</strong>. Here is the one used for the screen with
+    the stairs down into a dungeon:
+  </p>
+  <script type="text/plain" data-file="js/rooms.js">
+    ow_ent: ['################',
+             '#TT..........TT#',
+             '#T...######...T#',
+             '#....######....#',
+             '#....##S###....#',
+             '#.,..........,.#',
+             '#....;....;....#',
+             '#..T........T..#',
+             '#.,....,.......#',
+             '#T...........;T#',
+             '################'],
+  </script>
+  <p>
+    You can almost see the room: a border of walls, a few obstacles
+    (<code>T</code>, trees in a forest, cacti in a desert), a block of
+    cliff in the middle with stairs (<code>S</code>) set into it, and
+    floor (<code>.</code>, with <code>,</code> and <code>;</code> for
+    floor with grass or flowers on it). The legend is a comment at the
+    top of the file:
+  </p>
+  <script type="text/plain" data-file="js/rooms.js">
+    // Legend: # wall/cliff  T obstacle  . , ; floor  ~ theme liquid  Q water  P pit  B bush  R bramble  K cracked wall
+    // r rubble  i ice  _ plate  t torch  1-4 ordered torch  E eye switch  o grapple post  V void seal  z shutter
+    // S stairs  C chest  c hidden chest  b block  H iron block  w crystal switch  m mirror(\) n mirror(/) e emitter q receiver
+    // h heart piece  p hub portal pad  W waystone  O counter  k shopkeeper  v elder
+  </script>
+  <p>
+    Text is a brilliant format for level design. You can edit a room in
+    any text editor, see it at a glance, and spot mistakes (a missing
+    wall, a blocked doorway) with your own eyes. And about thirty
+    templates are enough for the whole game, because the same template
+    looks completely different in each realm: a <code>T</code> is drawn as
+    a tree in the woods, a cactus in the desert and a gear in the
+    clockwork citadel.
+  </p>
+
+  <h2>What a character means</h2>
+  <p>
+    The drawing is one thing; the rules are another. <code>tiles.js</code>
+    describes how each character <em>behaves</em> with a few short flags:
+  </p>
+  <script type="text/plain" data-file="js/tiles.js">
+    // s: solid for walkers, liq: liquid, pit: pit, fly: flyers pass, proj: blocks projectiles
+    var T = HC.TILE = {
+      '.': {}, ',': {}, ';': {}, 'i': { ice: 1 }, 'I': { ice: 1 }, '_': { plate: 1 }, 'S': { stairs: 1 },
+      '#': { s: 1, proj: 1 }, 'T': { s: 1, proj: 1 }, '~': { s: 1, liq: 1, fly: 1 }, 'Q': { s: 1, liq: 1, fly: 1 },
+      'P': { pit: 1, fly: 1 }, 'B': { s: 1, proj: 1, cut: 1 }, 'R': { s: 1, proj: 1 }, 'K': { s: 1, proj: 1 },
+      // ... torches, doors, switches and the rest
+    };
+    HC.tileSolid = function (ch) { var t = T[ch]; return !t || !!t.s; };
+  </script>
+  <p>
+    A wall stops walkers and arrows. Water (<code>~</code>) stops walkers
+    but lets flying monsters pass over it, and arrows fly over it too
+    because it has no <code>proj</code> flag. A pit (<code>P</code>) isn't
+    solid at all: you can walk onto it, and that's the problem. A bush
+    (<code>B</code>) is solid but can be <code>cut</code> with the sword.
+  </p>
+  <p>
+    Notice what <code>tileSolid</code> does with a character it doesn't
+    know: <code>!t</code> is true, so it says <strong>solid</strong>. That's
+    a deliberately safe default. A typo in a template becomes an odd wall,
+    not a hole the player can walk out of the world through.
+  </p>
+
+  <h2>From strings to a room</h2>
+  <p>
+    <code>HC.buildRoom</code> in <code>worlds.js</code> turns a template
+    into a room object. The first job is to copy the strings into arrays:
+  </p>
+  <script type="text/plain" data-file="js/worlds.js">
+    room.tiles = HC.TEMPLATES[tplName].map(function (s) { return s.split(''); });
+    var T = room.tiles;
+    // borders + openings
+    for (c = 0; c < 16; c++) { T[0][c] = '#'; T[10][c] = '#'; }
+    for (r = 0; r < 11; r++) { T[r][0] = '#'; T[r][15] = '#'; }
+  </script>
+  <p>
+    JavaScript strings can't be changed in place, but the game needs to
+    change tiles all the time (a bush is cut, a cracked wall is blown up).
+    <code>split('')</code> turns each row into an array of one-character
+    strings, so <code>T[r][c]</code> is the tile at column <code>c</code>
+    of row <code>r</code>, and can be replaced. Because it's a fresh copy,
+    the template itself is never touched, and the next visit can build the
+    room again from scratch.
+  </p>
+  <p>
+    The border is then forced to walls whatever the template said, so
+    every room is sealed, and doorways are cut into it in the next step
+    (next lesson).
+  </p>
+
+  <h2>Things that aren't tiles</h2>
+  <p>
+    Some characters are really <em>objects</em> placed on the floor:
+    chests, pushable blocks, switches, people. The template is just a
+    handy way to say where they go. <code>buildRoom</code> scans the grid,
+    moves each one into its own list, and puts plain floor where it was:
+  </p>
+  <script type="text/plain" data-file="js/worlds.js">
+    for (r = 0; r < 11; r++) for (c = 0; c < 16; c++) {
+      var ch = T[r][c];
+      if (ch === 'b' || ch === 'H') { room.blocks.push({ c: c, r: r, heavy: ch === 'H' }); T[r][c] = '.'; }
+      else if (ch === 'C') { room.chests.push({ c: c, r: r, content: room.chestContent || 'glints:20', hidden: false }); T[r][c] = '.'; }
+      else if (ch === 'w') { room.switches.push({ c: c, r: r }); T[r][c] = '.'; }
+      // ... mirrors, heart pieces, portals, torches
+    }
+  </script>
+  <p>
+    A block that can be pushed can't be a tile, because tiles don't move;
+    as an object with its own <code>c</code> and <code>r</code> it can
+    slide from square to square. The level designer still just types a
+    <code>b</code>.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Why does <code>buildRoom</code> use <code>s.split('')</code> on each row?</p>
+      <ul>
+        <li>To make the room load faster.</li>
+        <li data-right>Strings can't be changed in place; arrays of characters can, and the copy leaves the template untouched.</li>
+        <li>To turn the characters into numbers.</li>
+      </ul>
+      <p class="why">Cutting a bush means replacing one tile. That needs an array, and a fresh one each time the room is built.</p>
+    </div>
+    <div class="q">
+      <p>What does <code>HC.tileSolid('?')</code> return for a character not in <code>HC.TILE</code>?</p>
+      <ul>
+        <li><code>false</code></li>
+        <li data-right><code>true</code></li>
+        <li><code>undefined</code></li>
+      </ul>
+      <p class="why">Unknown means solid. A typo then makes an extra wall rather than a gap in the world.</p>
+    </div>
+    <div class="q">
+      <p>Why is a pushable block (<code>b</code>) taken out of the tile grid?</p>
+      <ul>
+        <li>Because <code>b</code> isn't in the legend.</li>
+        <li data-right>It needs to move, and an object with its own position can slide while tiles stay put.</li>
+        <li>So that it can't be drawn.</li>
+      </ul>
+      <p class="why">The template says where things start. Things that move or change on their own become objects in a list.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hollow-world">
+  <p>
+    Rooms join up into a world. Walk off the right edge of one screen and
+    you arrive at the left edge of the next. Hollowcrown has ten realms
+    plus the hub village, and every realm uses <strong>the same
+    skeleton</strong>: five overworld screens and a seven-room dungeon,
+    laid out the same way and joined the same way.
+  </p>
+
+  <h2>The skeleton</h2>
+  <script type="text/plain" data-file="js/worlds.js">
+    // Overworld: o1 (arrival) -E- o2 -N- o3 (gate: previous world's item) -E- o4 (dungeon stairs); o2 -E- o5 (secret heart, this world's item)
+    // Dungeon:   d1 (stairs) -W- d2 (small-key puzzle) ; d1 -E[locked]- d3 (item chest) ; d1 -N- d4 (item barrier) -N- d5 (boss-key puzzle) -N[boss door]- d6 (boss)
+    //            d4 -E- d7 (combat vault)
+    HC.SKELETON = {
+      over: { o1: [0, 1], o2: [1, 1], o3: [1, 0], o4: [2, 0], o5: [2, 1] },
+      dung: { d1: [1, 3], d2: [0, 3], d3: [2, 3], d4: [1, 2], d5: [1, 1], d6: [1, 0], d7: [2, 2] },
+      links: [['o1', 3, 'o2'], ['o2', 1, 'o3'], ['o3', 3, 'o4'], ['o2', 3, 'o5'],
+        ['d1', 2, 'd2'], ['d1', 3, 'd3', 'locked'], ['d1', 1, 'd4'], ['d4', 1, 'd5'], ['d4', 3, 'd7'], ['d5', 1, 'd6', 'boss']]
+    };
+  </script>
+  <p>
+    Each room has an id: <code>o</code> for overworld, <code>d</code> for
+    dungeon. <code>over</code> and <code>dung</code> give each room's
+    square on the pause-screen map. <code>links</code> is the list of
+    doorways, each written once as <code>[from, direction, to]</code>:
+    <code>['o1', 3, 'o2']</code> means "leave <code>o1</code> going right
+    (3) to reach <code>o2</code>". A fourth entry marks a special door:
+    <code>'locked'</code> needs a small key, <code>'boss'</code> needs the
+    boss key.
+  </p>
+  <p>
+    Why one skeleton for ten realms? Because it makes every realm
+    <strong>completable by design</strong>. The order (find the small key,
+    open the locked door, win the item, use it to pass the barrier, find
+    the boss key, beat the boss) was worked out once and checked once.
+    What changes from realm to realm is everything you actually see and
+    fight:
+  </p>
+  <script type="text/plain" data-file="js/worlds.js">
+    { n: 1, key: 'woods', name: 'Verdant Woods', theme: 'woods', item: 'thornbow', boss: 'mossback',
+      song: { seed: 'woods', scale: 'major', base: 60, tempo: 128, prog: [0, 3, 4, 0], arp: true, density: 0.6 },
+      mons: ['bramblet', 'snapcap', 'burrowmole', 'thornboar', 'pollenwisp', 'leafhopper', 'barkbeetle', 'spitterbloom', 'gnawrat', 'oakling'],
+      over: ['ow_start', 'ow_c', 'ow_a', 'ow_ent', 'ow_secret'], dung: ['dg_e', 'pz_plates', 'dg_a', 'dg_e', 'pz_switch', 'dg_boss', 'pz_clear'],
+      intro: 'The Verdant Woods. Moss has swallowed the old wardens\' road...' },
+  </script>
+  <p>
+    A realm is just data: a theme for the art, its item and boss, the
+    recipe for its music (lesson 10), ten monsters, and which template
+    each of its rooms uses. <code>over[1]</code> is the template for
+    <code>o2</code>, <code>dung[4]</code> the one for <code>d5</code>, and
+    so on.
+  </p>
+
+  <h2>Links work both ways</h2>
+  <p>
+    Each link is written once, but it's a doorway on both sides. When a
+    room is built it asks for its exits:
+  </p>
+  <script type="text/plain" data-file="js/worlds.js">
+    HC.linksOf = function (world, id) {
+      var L = world === 0 ? HC.HUB.links : HC.SKELETON.links, out = {};
+      L.forEach(function (l, i) {
+        if (l[0] === id) out[l[1]] = { to: l[2], type: l[3] || 'open', key: 'L' + i };
+        if (l[2] === id) out[HC.opposite(l[1])] = { to: l[0], type: l[3] || 'open', key: 'L' + i };
+      });
+      return out;
+    };
+  </script>
+  <p>
+    If the room comes first in a link, the exit is in the link's
+    direction. If it comes last, the exit is in the
+    <strong>opposite</strong> direction: <code>o2</code> gets a left exit
+    back to <code>o1</code>. <code>HC.opposite</code> is a tiny lookup,
+    <code>[1, 0, 3, 2][d]</code>, swapping down with up and left with
+    right. The result is an object keyed by direction, like
+    <code>{ 2: { to: 'o1', ... }, 1: { to: 'o3', ... }, 3: { to: 'o5', ... } }</code>.
+    The <code>key</code> (<code>'L5'</code>, say) names the link, so the
+    save file can remember that a locked door has been opened.
+  </p>
+
+  <h2>Cutting the doorways</h2>
+  <p>
+    The border was forced to solid walls. Now <code>buildRoom</code>
+    knocks a gap in it for every exit:
+  </p>
+  <script type="text/plain" data-file="js/worlds.js">
+    Object.keys(room.links).forEach(function (d) {
+      d = +d; var L = room.links[d], dv = HC.DIRS[d];
+      HC.openingCells(area, d).forEach(function (cell) {
+        var doorCh = '.';
+        if (L.type === 'locked' && !flags['w' + wn + ':' + L.key]) doorCh = 'l';
+        if (L.type === 'boss' && !flags['w' + wn + ':' + L.key]) doorCh = 'X';
+        T[cell[1]][cell[0]] = doorCh;
+        // ... and clear any obstacle just inside the doorway
+      });
+    });
+  </script>
+  <p>
+    <code>HC.openingCells(area, d)</code> lists the border cells that make
+    up a doorway on that side: four cells wide at the top and bottom of an
+    overworld screen, three on the left and right. Each becomes floor, or
+    a locked door (<code>l</code>) or boss door (<code>X</code>) if the
+    save file doesn't say it's been opened. <code>+d</code> turns the key
+    back into a number, because object keys are always strings.
+  </p>
+
+  <h2>Gates</h2>
+  <p>
+    A few rooms get extra changes on top of their template. Room
+    <code>o3</code> always has a <strong>gate</strong> that needs the
+    previous realm's item (in the first realm, a block to push), and <code>d4</code> one that needs this realm's
+    item. <code>HC.applyGate</code> draws a barrier across the room and
+    leaves a gap filled with whatever the item can get through: a cracked
+    wall (<code>K</code>) for bombs, brambles (<code>R</code>) for the fire
+    lantern, a strip of water for the frost wand to freeze. That one
+    function is what makes the realms link into a chain: each item you win
+    opens the way in the next realm.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>The skeleton has <code>['o2', 1, 'o3']</code>. Which exit does <code>o3</code> get?</p>
+      <ul>
+        <li>Up (1), to <code>o2</code>.</li>
+        <li data-right>Down (0), to <code>o2</code>.</li>
+        <li>None: only <code>o2</code> gets an exit.</li>
+      </ul>
+      <p class="why"><code>o3</code> is last in the link, so its exit is the opposite of up: down, back to <code>o2</code>.</p>
+    </div>
+    <div class="q">
+      <p>Why do all ten realms share one skeleton?</p>
+      <ul>
+        <li>To save memory.</li>
+        <li data-right>The progression only has to be designed and checked once to know every realm can be finished.</li>
+        <li>Because each realm uses the same monsters.</li>
+      </ul>
+      <p class="why">Themes, templates, monsters and music vary; the order of keys, doors and items stays proven.</p>
+    </div>
+    <div class="q">
+      <p>When does a locked link's doorway become <code>l</code> instead of floor?</p>
+      <ul>
+        <li>Always.</li>
+        <li data-right>When the save's flags don't record that door as opened.</li>
+        <li>Only in the hub.</li>
+      </ul>
+      <p class="why">Rooms are rebuilt from scratch on every visit, so the flags are what remember which doors you've unlocked.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hollow-collide">
+  <p>
+    Wren mustn't walk through walls, monsters mustn't walk through trees,
+    and a sword swing has to know what it hit. All of that rests on one
+    simple shape: the <strong>centred box</strong>.
+  </p>
+
+  <h2>Half-widths</h2>
+  <p>
+    Every moving thing in Hollowcrown has <code>x</code> and
+    <code>y</code> for its <em>middle</em> (more exactly, the middle of
+    its feet, where it touches the ground), plus <code>hw</code> and
+    <code>hh</code>: <strong>half</strong> its width and height. Wren's
+    body box is <code>hw: 5, hh: 4</code>, so 10 pixels wide and 8 tall,
+    smaller than her 16-pixel sprite. A slightly small box makes the game
+    feel fair: you don't get hurt by a pixel of cape brushing a monster.
+  </p>
+  <script type="text/plain" data-file="js/core.js">
+    HC.overlap = function (a, b) {
+      return Math.abs(a.x - b.x) < a.hw + b.hw && Math.abs(a.y - b.y) < a.hh + b.hh;
+    };
+  </script>
+  <p>
+    With centred boxes, the overlap test is short. Two boxes overlap across
+    if the gap between their centres is less than their two half-widths
+    added together, and down if the same is true of the half-heights. Both
+    must be true. The <code>&lt;</code> (not <code>&lt;=</code>) means
+    boxes that only touch don't count. This one function decides whether a
+    monster touches Wren, a sword box hits a monster, an arrow hits
+    anything and Wren picks something up.
+  </p>
+
+  <h2>Which tiles does a box cover?</h2>
+  <p>
+    Against the room, the question is different: does this box cover any
+    solid tile?
+  </p>
+  <script type="text/plain" data-file="js/game.js">
+    function boxBlocked(x, y, hw, hh, who) {
+      var c0 = Math.floor((x - hw) / TS), c1 = Math.floor((x + hw - 0.01) / TS),
+          r0 = Math.floor((y - hh) / TS), r1 = Math.floor((y + hh - 0.01) / TS);
+      for (var r = r0; r <= r1; r++)
+        for (var c = c0; c <= c1; c++)
+          if (g.solidFor(c, r, who)) return { c: c, r: r };
+      return null;
+    }
+  </script>
+  <p>
+    Dividing a pixel position by the tile size (16) and rounding down gives
+    the tile it's in. So <code>c0</code> is the column of the box's left
+    edge and <code>c1</code> the column of its right edge, and the loops
+    visit every tile in between: usually one to four tiles. The
+    <code>- 0.01</code> handles a box whose right edge sits <em>exactly</em>
+    on a tile boundary, say at x = 48. <code>48 / 16</code> is 3, but the
+    box doesn't reach into column 3 at all; it stops at its edge.
+    Shaving off a hundredth gives column 2, so Wren can stand flush
+    against a wall without being "inside" it.
+  </p>
+  <p>
+    It returns the first solid tile it finds as <code>{ c, r }</code>
+    rather than just <code>true</code>, because sometimes the game wants
+    to know <em>what</em> was bumped: walking into a locked door while
+    carrying a key opens it.
+  </p>
+
+  <h2>Solid for whom?</h2>
+  <p>
+    <code>g.solidFor(c, r, who)</code> answers "is this tile solid?" but
+    the answer depends on who's asking. For Wren, deep water stops her
+    unless she's in the air (<code>z &gt; 0</code>) after jumping. For a
+    flying monster (<code>who.fly</code>), water and pits are no obstacle
+    but walls still are. A ghost (<code>who.ghost</code>) passes through
+    everything except the room's outer edge. Ordinary walkers are also
+    stopped by pits and stairs, so a monster never wanders off a ledge or
+    down into the dungeon. One function, a few rules, and the whole
+    bestiary gets sensible movement.
+  </p>
+
+  <h2>One axis at a time</h2>
+  <script type="text/plain" data-file="js/game.js">
+    g.moveEnt = function (e, dx, dy, opts) {
+      var hit = null, who = opts || {};
+      if (dx) { if (!boxBlocked(e.x + dx, e.y, e.hw, e.hh, who)) e.x += dx; else hit = { x: true }; }
+      if (dy) { if (!boxBlocked(e.x, e.y + dy, e.hw, e.hh, who)) e.y += dy; else { hit = hit || {}; hit.y = true; } }
+      return hit;
+    };
+  </script>
+  <p>
+    To move, the game tries the sideways step first and the up-down step
+    second, each on its own. Imagine Wren walking diagonally into a wall
+    on her right. The sideways step is blocked, so <code>x</code> stays
+    put; the downward step is free, so <code>y</code> changes. She
+    <strong>slides</strong> along the wall instead of sticking to it, which
+    is what players expect. Moving both at once would either let her into
+    the wall or stop her dead.
+  </p>
+  <p>
+    The returned <code>hit</code> says which axis was blocked, and
+    monsters use it. A bouncing monster flips its sideways speed when
+    <code>hit.x</code> is set and its downward speed when
+    <code>hit.y</code> is set, so it ricochets round the room like a ball.
+  </p>
+  <p>
+    Why no worry about racing through a wall in one step, like a fast
+    platformer has to? Speeds here are tiny: Wren moves 1.25 pixels a step
+    and even a dash is about 3. A box is never going to skip over a
+    16-pixel tile.
+  </p>
+
+  <h2>A helping nudge</h2>
+  <p>
+    Wren's own movement adds one kindness. Walk up into a gap between two
+    trees but a few pixels off-centre and you'd catch on a corner. So when
+    she's blocked moving straight, <code>g.nudge</code> looks up to 7
+    pixels to each side for a position that <em>would</em> be free, and
+    slides her one pixel towards it. Held against a corner, she glides
+    round it into the gap. Players rarely notice this, and that's the
+    point: without it, the game would feel sticky.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Box A is at x = 20 with <code>hw = 5</code>; box B is at x = 30 with <code>hw = 5</code>, at the same y. Do they overlap?</p>
+      <ul>
+        <li>Yes.</li>
+        <li data-right>No: they're 10 apart and 5 + 5 is 10, so they only touch.</li>
+        <li>Only if their heights overlap too.</li>
+      </ul>
+      <p class="why"><code>Math.abs(20 - 30) &lt; 5 + 5</code> is <code>10 &lt; 10</code>, which is false.</p>
+    </div>
+    <div class="q">
+      <p>Why does the game move along x and then along y separately?</p>
+      <ul>
+        <li>It's faster than one move.</li>
+        <li data-right>So a blocked direction doesn't stop the other one, and things slide along walls.</li>
+        <li>Because the canvas can only move one way at a time.</li>
+      </ul>
+      <p class="why">Diagonally into a wall, the blocked axis stays put while the free one carries on.</p>
+    </div>
+    <div class="q">
+      <p>What is the <code>- 0.01</code> in <code>boxBlocked</code> for?</p>
+      <ul>
+        <li>To make boxes slightly smaller everywhere.</li>
+        <li data-right>A box whose edge lands exactly on a tile boundary shouldn't count the tile beyond it.</li>
+        <li>To round negative numbers correctly.</li>
+      </ul>
+      <p class="why">An edge at x = 48 belongs to column 2, not 3. Without it, standing flush against a wall would count as being inside it.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hollow-scroll">
+  <p>
+    In the classic games Hollowcrown is inspired by, the camera doesn't
+    follow you smoothly. The screen stays still while you explore a room,
+    and when you walk off its edge, the whole view <strong>slides</strong>
+    over to the next room. This lesson follows that slide from start to
+    finish.
+  </p>
+
+  <h2>Noticing the edge</h2>
+  <script type="text/plain" data-file="js/game.js">
+    // edges
+    var d = -1;
+    if (h.x < 3) d = 2; else if (h.x > 253) d = 3; else if (h.y < 5) d = 1; else if (h.y > 173) d = 0;
+    if (d >= 0) {
+      if (g.room.links[d]) { g.startScroll(d); return; }
+      h.x = HC.clamp(h.x, 3, 253); h.y = HC.clamp(h.y, 5, 173);
+    }
+  </script>
+  <p>
+    Each step, after Wren has moved, the game checks whether she has
+    reached the very edge of the 256 by 176 play field, and which edge
+    (using the usual numbers: 2 left, 3 right, 1 up, 0 down). If the room
+    has a link that way, the slide begins. If not, she's simply clamped
+    back inside. (She can only reach an edge through a doorway gap anyway,
+    because the border is wall everywhere else.)
+  </p>
+
+  <h2>Starting the slide</h2>
+  <script type="text/plain" data-file="js/game.js">
+    g.startScroll = function (dir) {
+      var h = g.hero, L = g.room.links[dir], room = HC.buildRoom(g.room.world, L.to);
+      var nx = h.x, ny = h.y;
+      if (dir === 2) nx = 250; else if (dir === 3) nx = 6; else if (dir === 1) ny = 170; else ny = 8;
+      g.trans = { type: 'scroll', dir: dir, t: 0, dur: 44, from: g.room, to: room, hx0: h.x, hy0: h.y, hx1: nx, hy1: ny };
+      g.projs = []; g.bombs = []; h.hook = null; h.atk = 0; h.spin = 0; h.charging = false; h.dashing = false;
+    };
+  </script>
+  <p>
+    The next room is built straight away, so it can be drawn sliding in.
+    Wren's arrival point is worked out: leaving right, she'll appear at
+    x = 6, just inside the next room's left edge, at the same height. Then
+    everything the slide needs goes into one object, <code>g.trans</code>:
+    which way, how long (<code>dur: 44</code> steps, about three quarters
+    of a second), a counter <code>t</code>, both rooms, and where Wren
+    starts and ends. Arrows in flight and fizzing bombs are thrown away;
+    they belong to the old room.
+  </p>
+
+  <h2>While the slide runs</h2>
+  <script type="text/plain" data-file="js/game.js">
+    g.update = function () {
+      g.frame++;
+      // ...
+      if (g.trans) { updateTrans(); return; }
+      // ... the rest of the world only runs when there's no transition
+    };
+    function updateTrans() {
+      var T = g.trans; T.t++;
+      if (T.type === 'scroll') {
+        if (T.t >= T.dur) { g.trans = null; g.enterRoom(T.to, T.hx1, T.hy1); }
+        g.hero.anim++; g.hero.moving = true;
+      } else if (T.type === 'fade') {
+        if (T.t === T.dur / 2 && !T.done) { T.done = true; T.fn(); }
+        if (T.t >= T.dur) g.trans = null;
+      }
+    }
+  </script>
+  <p>
+    While <code>g.trans</code> exists, <code>g.update</code> does nothing
+    else: no monsters move, no one gets hurt. The transition just counts
+    up. Wren's walking animation keeps ticking so her legs move during the
+    slide. When the count reaches <code>dur</code>, the transition ends and
+    the new room is entered properly.
+  </p>
+
+  <h2>Drawing two rooms at once</h2>
+  <script type="text/plain" data-file="js/render.js">
+    if (T && T.type === 'scroll') {
+      var k = T.t / T.dur, v = HC.DIRS[T.dir], dx = -v[0] * 256 * k, dy = -v[1] * 176 * k;
+      R.drawRoom(ctx, T.from, Math.round(dx), Math.round(48 + dy));
+      R.drawRoom(ctx, T.to, Math.round(dx + v[0] * 256), Math.round(48 + dy + v[1] * 176));
+      var hx = HC.lerp(T.hx0, T.hx1 + v[0] * 256, k) + dx, hy = HC.lerp(T.hy0, T.hy1 + v[1] * 176, k) + dy;
+      // ... draw Wren at (hx, hy)
+    }
+  </script>
+  <p>
+    <code>k</code> is how far through the slide we are, from 0 to 1. Going
+    right, <code>v</code> is <code>[1, 0]</code>, so the old room is drawn
+    shifted left by <code>256 * k</code> pixels, and the new room is drawn
+    exactly one screen to the right of it. As <code>k</code> grows, both
+    slide left together, until the new room fills the screen. (The
+    <code>48</code> is the HUD's height: the play field starts 48 pixels
+    down.)
+  </p>
+  <p>
+    Wren is moved with <code>HC.lerp(a, b, k)</code>, short for
+    <strong>linear interpolation</strong>: <code>a + (b - a) * k</code>,
+    the point a fraction <code>k</code> of the way from <code>a</code> to
+    <code>b</code>. She glides from where she left the old room to where
+    she'll stand in the new one, so she seems to walk across the seam.
+  </p>
+
+  <h2>Fades</h2>
+  <p>
+    Stairs and waystones don't slide; they fade to black and back. That's
+    the other kind of transition, <code>type: 'fade'</code>, and it carries
+    a function, <code>fn</code>. The screen darkens for the first half; at
+    the exact middle, while the screen is fully black, <code>fn</code> runs
+    and swaps the room; then it brightens again. The player never sees the
+    swap happen:
+  </p>
+  <script type="text/plain" data-file="js/game.js">
+    g.fade = function (fn) { g.trans = { type: 'fade', t: 0, dur: 36, fn: fn, done: false }; };
+
+    // going down the stairs from o4:
+    g.fade(function () { g.loadRoom(w, 'd1', 7 * 16 + 8, 7 * 16 + 8, 1); g.hero.armed = false; });
+  </script>
+
+  <h2>Entering a room</h2>
+  <p>
+    Both kinds end in <code>g.enterRoom</code>, which resets everything
+    that belongs to a single room: it empties the lists of monsters,
+    projectiles, particles and pickups, places Wren, spawns the room's
+    monsters (or its boss), starts the right music, records the room as
+    visited and saves the game. Because rooms are always rebuilt from their
+    template, leaving and coming back brings the monsters back too, just
+    like the old games.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Halfway through a slide to the right (<code>k = 0.5</code>), where is the old room drawn?</p>
+      <ul>
+        <li>Where it always is.</li>
+        <li data-right>128 pixels to the left, with the new room right beside it.</li>
+        <li>It isn't drawn any more.</li>
+      </ul>
+      <p class="why"><code>dx = -1 * 256 * 0.5 = -128</code>, and the new room is drawn at <code>dx + 256 = 128</code>.</p>
+    </div>
+    <div class="q">
+      <p>Why can't a monster hurt Wren during a slide?</p>
+      <ul>
+        <li>Monsters are made invincible.</li>
+        <li data-right><code>g.update</code> returns straight after <code>updateTrans()</code>, so nothing else in the world runs.</li>
+        <li>Wren is invisible during the slide.</li>
+      </ul>
+      <p class="why">A transition takes over the whole step. The world is paused until it's finished.</p>
+    </div>
+    <div class="q">
+      <p>When does a fade run its function to change the room?</p>
+      <ul>
+        <li>At the start.</li>
+        <li data-right>Exactly halfway, when the screen is completely black.</li>
+        <li>At the end.</li>
+      </ul>
+      <p class="why">The swap happens while there's nothing to see, so it's seamless.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hollow-painter">
+  <p>
+    Hollowcrown has no image files. So how do its monsters get those
+    rounded, shaded, outlined bodies, like hand-drawn pixel art? The answer
+    is a little drawing machine in <code>gfx.js</code> called the
+    <strong>Painter</strong>. It's like a tiny canvas you can paint on
+    pixel by pixel, with shading built into every shape.
+  </p>
+
+  <h2>A canvas made of numbers</h2>
+  <script type="text/plain" data-file="js/gfx.js">
+    function Painter(w, h) {
+      this.w = w; this.h = h;
+      this.px = new Int32Array(w * h).fill(-1);
+      this.ox = 0; this.oy = 0; // translation
+      this.flip = false;
+    }
+    P.set = function (x, y, c) {
+      x = Math.floor(x + this.ox); y = Math.floor(y + this.oy);
+      if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
+      this.px[y * this.w + x] = c;
+    };
+  </script>
+  <p>
+    A painter is just a list of numbers, one per pixel: <code>px</code>.
+    An <code>Int32Array</code> is an array that can only hold whole
+    numbers, which makes it small and fast. A 16 by 16 sprite is 256
+    numbers. The pixel at <code>(x, y)</code> lives at index
+    <code>y * w + x</code>: skip <code>y</code> whole rows, then go
+    <code>x</code> along. Every pixel starts as <code>-1</code>, which
+    means "transparent". <code>set</code> quietly ignores pixels outside
+    the edges, so a shape can hang off the side without crashing anything.
+  </p>
+
+  <h2>Colours as numbers</h2>
+  <p>
+    A colour like <code>#3c8c34</code> is three bytes: red
+    <code>3c</code>, green <code>8c</code>, blue <code>34</code>. Read as
+    one hexadecimal number, <code>0x3c8c34</code>, it fits neatly in a
+    single integer, and <code>G.hex</code> converts strings to that form.
+    To pull the parts back out, the game uses <strong>bit
+    operators</strong>:
+  </p>
+  <script type="text/plain" data-file="js/gfx.js">
+    G.mix = function (a, b, t) {
+      a = G.hex(a); b = G.hex(b);
+      var r = Math.round(((a >> 16) & 255) * (1 - t) + ((b >> 16) & 255) * t);
+      var g = Math.round(((a >> 8) & 255) * (1 - t) + ((b >> 8) & 255) * t);
+      var bl = Math.round((a & 255) * (1 - t) + (b & 255) * t);
+      return (r << 16) | (g << 8) | bl;
+    };
+  </script>
+  <p>
+    <code>a &gt;&gt; 16</code> slides the number 16 binary places to the
+    right, dropping the green and blue bytes, so only red is left.
+    <code>&amp; 255</code> keeps just the lowest byte. Going the other way,
+    <code>r &lt;&lt; 16</code> slides red back up into place and
+    <code>|</code> combines the three. <code>G.mix</code> blends two colours
+    a fraction <code>t</code> of the way, the same idea as
+    <code>lerp</code> but done separately for red, green and blue.
+  </p>
+
+  <h2>Four tones from one colour</h2>
+  <script type="text/plain" data-file="js/gfx.js">
+    var LIGHT = 0xfff4d6, SHADE = 0x221438, DEEP = 0x120a20;
+    // tones: 0 = highlight, 1 = base, 2 = shade, 3 = deep
+    G.tones = function (c) {
+      c = G.hex(c);
+      return [G.mix(c, LIGHT, 0.38), c, G.mix(c, SHADE, 0.35), G.mix(c, DEEP, 0.6)];
+    };
+  </script>
+  <p>
+    Pixel artists shade with a small set of tones rather than smooth
+    gradients. <code>G.tones</code> makes four from any colour: a
+    highlight (mixed towards warm cream), the base, a shadow and a deep
+    shadow. Notice the shadows are mixed towards <em>purple</em>, not
+    black. That's an old pixel-art trick: coloured shadows look richer
+    than grey ones, and using the same three mixing colours everywhere
+    makes all the game's art feel like one family.
+  </p>
+
+  <h2>A shaded ball</h2>
+  <script type="text/plain" data-file="js/gfx.js">
+    P.ell = function (cx, cy, rx, ry, col, flat) {
+      var t = G.tones(col);
+      // ... for every pixel (x, y) in the ellipse's bounding box:
+          var nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - cy) / ry, d2 = nx * nx + ny * ny;
+          if (d2 > 1) continue;
+          if (flat) { this.set(x, y, t[1]); continue; }
+          var nz = Math.sqrt(1 - d2);
+          var i = nx * -0.42 + ny * -0.58 + nz * 0.7;
+          var tone = i > 0.78 ? 0 : i > 0.34 ? 1 : i > -0.05 ? 2 : 3;
+          this.set(x, y, t[tone]);
+    };
+  </script>
+  <p>
+    For each pixel, <code>nx</code> and <code>ny</code> say where it is in
+    the ellipse, scaled so the edge is at 1. If
+    <code>nx² + ny²</code> is more than 1, the pixel is outside. Inside,
+    the code pretends the ellipse is a dome bulging out of the screen:
+    <code>nz</code> is how far the dome sticks out at that point (high in
+    the middle, zero at the rim). Together, <code>(nx, ny, nz)</code> is
+    the direction the surface faces.
+  </p>
+  <p>
+    The light comes from the upper left and slightly towards you:
+    <code>(-0.42, -0.58, 0.7)</code>. Multiplying the two directions part
+    by part and adding (a <strong>dot product</strong>) gives
+    <code>i</code>: large where the surface faces the light, small or
+    negative where it faces away. Cutting <code>i</code> into four bands
+    picks the tone. The result is a ball lit from the top left with a
+    crisp highlight and a dark underside, from nothing but arithmetic.
+    Rectangles, lines and triangles get simpler versions of the same idea.
+  </p>
+
+  <h2>The outline</h2>
+  <script type="text/plain" data-file="js/gfx.js">
+    P.outline = function (col) {
+      var w = this.w, h = this.h, src = this.px, out = new Int32Array(src);
+      for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+        if (src[y * w + x] !== -1) continue;
+        var n = -1;
+        if (x > 0 && src[y * w + x - 1] !== -1) n = src[y * w + x - 1];
+        else if (x < w - 1 && src[y * w + x + 1] !== -1) n = src[y * w + x + 1];
+        else if (y > 0 && src[(y - 1) * w + x] !== -1) n = src[(y - 1) * w + x];
+        else if (y < h - 1 && src[(y + 1) * w + x] !== -1) n = src[(y + 1) * w + x];
+        if (n !== -1) out[y * w + x] = col !== undefined ? G.hex(col) : G.outlineOf(n);
+      }
+      this.px = out;
+      return this;
+    };
+  </script>
+  <p>
+    That dark rim around every sprite is the last touch. Every
+    <em>transparent</em> pixel that has a painted neighbour (left, right,
+    above or below) is painted a very dark version of that neighbour's
+    colour. Two details matter. It reads from <code>src</code> but writes
+    to a copy, <code>out</code>; if it wrote as it went, each new outline
+    pixel would count as a painted neighbour for the next, and the outline
+    would spread across the whole sprite. And the outline colour comes
+    from the neighbour (<code>G.outlineOf</code>), so a red monster gets a
+    dark red rim and a blue one dark blue. That's subtler than pure black.
+  </p>
+
+  <h2>From numbers to a picture</h2>
+  <p>
+    Finally, <code>toCanvas()</code> copies the numbers into an
+    <code>ImageData</code> (four bytes per pixel: red, green, blue and
+    alpha), with <code>-1</code> becoming fully transparent, and puts it on
+    a small canvas of its own. From then on, the game draws that canvas
+    with <code>drawImage</code>, which is fast. The painting happens once;
+    the drawing happens every frame.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>In a painter 16 pixels wide, which index holds pixel <code>(3, 2)</code>?</p>
+      <ul>
+        <li>23</li>
+        <li data-right>35</li>
+        <li>48</li>
+      </ul>
+      <p class="why"><code>y * w + x = 2 * 16 + 3 = 35</code>.</p>
+    </div>
+    <div class="q">
+      <p>What does <code>(0x3c8c34 &gt;&gt; 8) &amp; 255</code> give?</p>
+      <ul>
+        <li>The red part, <code>0x3c</code>.</li>
+        <li data-right>The green part, <code>0x8c</code>.</li>
+        <li>The blue part, <code>0x34</code>.</li>
+      </ul>
+      <p class="why">Shifting 8 bits drops the blue byte, then <code>&amp; 255</code> keeps the lowest byte left, which is green.</p>
+    </div>
+    <div class="q">
+      <p>Why does <code>outline</code> write into a copy instead of the array it's reading?</p>
+      <ul>
+        <li>Copies are faster.</li>
+        <li data-right>Otherwise new outline pixels would count as painted neighbours, and the outline would keep growing.</li>
+        <li>Because <code>Int32Array</code>s can't be changed.</li>
+      </ul>
+      <p class="why">Deciding from the original picture keeps the rim exactly one pixel thick.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hollow-sprites">
+  <p>
+    The painter can draw shapes. This lesson is about how the game uses it
+    to make actual characters: Wren from strings of letters, monsters from
+    short drawing recipes, and tiles from "random" noise that comes out the
+    same every time.
+  </p>
+
+  <h2>A hero made of strings</h2>
+  <script type="text/plain" data-file="js/hero_art.js">
+    var PAL = {
+      k: '#1b1020', h: '#5e2418', H: '#9c3e24', j: '#d8703a',
+      s: '#b06448', S: '#f0b088', w: '#ffe2c4', e: '#241838',
+      c: '#1e2246', C: '#34428a', q: '#5c76c4', Q: '#9ab0f0',
+      // ...
+    };
+    var DOWN_TOP = [
+      '......kkkk......',
+      '....kkHjjHkk....',
+      '...kHjjjHHHHk...',
+      '..kHHjHHHHHHhk..',
+      '..kHHHHHHHHHhk..',
+      '..khHSHHHHSHhk..',
+      '..khSwSSSSwShk..',
+      '..khSeSSSSeShk..',
+      // ... the rest of her body
+    ];
+  </script>
+  <p>
+    Squint at <code>DOWN_TOP</code> and you can see Wren's face: copper
+    hair in three shades (<code>h</code>, <code>H</code>, <code>j</code>),
+    skin (<code>S</code>), the whites of her eyes (<code>w</code>) and
+    pupils (<code>e</code>), all inside a dark outline (<code>k</code>).
+    Each letter is a palette entry, and <code>.</code> is transparent. This
+    is how pixel art was often stored in the 16-bit era too: a grid of
+    colour numbers plus a palette.
+  </p>
+  <script type="text/plain" data-file="js/gfx.js">
+    // rows: array of strings; pal: { char: hex }. '.' = transparent.
+    G.gridPainter = function (rows, pal, w) {
+      w = w || rows[0].length;
+      var p = new Painter(w, rows.length);
+      for (var y = 0; y < rows.length; y++) {
+        var r = rows[y];
+        for (var x = 0; x < w; x++) {
+          var ch = r[x];
+          if (!ch || ch === '.' || ch === ' ') continue;
+          if (pal[ch] === undefined) continue;
+          p.px[y * w + x] = G.hex(pal[ch]);
+        }
+      }
+      return p;
+    };
+  </script>
+  <p>
+    <code>gridPainter</code> turns the strings into a painter: every
+    character found in the palette becomes that colour, and anything else
+    stays transparent. The hero is drawn with exact pixels because a face
+    needs that control; you couldn't get those eyes right with ellipses.
+  </p>
+
+  <h2>Building every frame once</h2>
+  <script type="text/plain" data-file="js/hero_art.js">
+    H.build = function () {
+      if (H.frames) return;
+      var f = { 0: [], 1: [], 2: [], 3: [] }, white = { 0: [], 1: [], 2: [], 3: [] };
+      for (var i = 0; i < 3; i++) {
+        var d = build(DOWN_TOP, DOWN_LEGS[i]), u = build(UP_TOP, DOWN_LEGS[i]),
+            r = build(SIDE_TOP, SIDE_LEGS[i]), l = r.mirrored();
+        [d, u, l, r].forEach(function (p, dir) {
+          f[dir].push(p.toCanvas());
+          white[dir].push(p.tinted(0xffffff, 0.75).toCanvas());
+        });
+      }
+      H.frames = f; H.white = white;
+      // ... the shield, and the sword at 16 angles
+    };
+  </script>
+  <p>
+    Each frame is a top half (head and body) joined to one of three leg
+    poses, so three walking frames per direction need only one top and
+    three small sets of legs. There's no separate art for walking left:
+    it's the right-facing picture <code>mirrored()</code>. And every frame
+    gets a <code>tinted</code> twin, mixed 75% towards white, which is the
+    flash you see when Wren is knocked back. The first line,
+    <code>if (H.frames) return;</code>, makes sure all this work happens
+    only once. After that, drawing Wren is just picking a ready-made canvas
+    from <code>H.frames[dir][frame]</code>.
+  </p>
+  <p>
+    The sword works the same way. Instead of rotating an image every frame
+    (which would blur the pixels), <code>build</code> paints the sword
+    pointing in 16 different directions up front. When Wren swings, the
+    game rounds the angle to the nearest of the 16 and draws that one.
+  </p>
+
+  <h2>Monsters from recipes</h2>
+  <p>
+    A hundred monsters as hand-typed grids would be a lot of typing. So
+    each monster carries a little <strong>drawing recipe</strong>, a
+    function that paints it with the painter's shapes:
+  </p>
+  <script type="text/plain" data-file="js/monsters1.js">
+    D('bramblet', { name: 'Bramblet', world: 1, hp: 2, spd: 0.5, move: 'wander',
+      draw: function (p, f, H) {
+        var b = H.bob(f);
+        H.spikes(p, 8, 9 - b, 5, 9, '#7a5a2a', 2);
+        p.ell(8, 9 - b, 5.5, 4.5, '#3c8c34');
+        p.eye(9, 8 - b, 2); p.eye(5, 8 - b, 2);
+        p.rect(4, 13, 3, 2, '#6a4a2a'); p.rect(9, 13 - b, 3, 2, '#6a4a2a');
+        p.dot(3, 6 - b, '#e04060');
+      } });
+  </script>
+  <p>
+    A Bramblet is a ring of brown thorns, a shaded green ball, two eyes,
+    two feet and a red berry. The recipe is called once for each of four
+    animation frames, <code>f</code> from 0 to 3, and
+    <code>H.bob(f)</code> is 1 on the middle two frames, so the body bobs
+    up a pixel while one foot stays down. That's a walk cycle in one
+    variable.
+  </p>
+  <script type="text/plain" data-file="js/ai.js">
+    HC.monsterSprites = function (def) {
+      if (def._spr) return def._spr;
+      var R = [], L = [], W = [], I = [], S = def.size + 2;
+      for (var f = 0; f < 4; f++) {
+        var p = new G.Painter(S, S);
+        p.ox = 1; p.oy = 1;
+        def.draw(p, f, HC.mp);
+        p.ox = 0; p.oy = 0;
+        p.outline();
+        R.push(p.toCanvas()); L.push(p.mirrored().toCanvas());
+        W.push(p.tinted(0xffffff, 0.8).toCanvas()); I.push(p.tinted(0x90d8ff, 0.55).toCanvas());
+      }
+      return (def._spr = { R: R, L: L, W: W, I: I, S: S });
+    };
+  </script>
+  <p>
+    The painter is made 2 pixels bigger than the monster, and the recipe
+    is shifted in by 1 (<code>ox</code>, <code>oy</code>), leaving room for
+    the outline all round. Then come four versions of every frame: facing
+    right, facing left, flashing white when hit, and tinted icy blue when
+    frozen by the frost wand. They're stored on the monster's definition
+    as <code>_spr</code>, so the first Bramblet to appear pays for the
+    painting and every Bramblet after that reuses it. That's a
+    <strong>cache</strong>: work saved so it's never done twice.
+  </p>
+
+  <h2>Random, but always the same</h2>
+  <p>
+    Floor tiles have speckles, cracks and flowers scattered at random. But
+    if they were truly random, the grass would rearrange itself every time
+    a room was drawn. So tiles use a <strong>seeded random number
+    generator</strong>:
+  </p>
+  <script type="text/plain" data-file="js/tiles.js">
+    function rng(key) { return HC.makeRng(HC.hashStr(key)); }
+
+    function floorOver(th, ch, v) {
+      var p = newP(), r = rng(th.ground + ch + v), t = G.tones(th.ground);
+      fillNoise(p, th.ground, r, 0.12, 0.06);
+      // ...
+    }
+  </script>
+  <p>
+    <code>HC.hashStr</code> turns a string into a number, and
+    <code>HC.makeRng</code> (an algorithm called mulberry32 in
+    <code>core.js</code>) turns that number into a function that hands out
+    a sequence of random-looking numbers. The trick is that the
+    <em>same</em> seed always gives the <em>same</em> sequence. The key
+    here is the theme's ground colour, the tile character and a variant
+    number, so the woods' grass tile always gets the same speckles, while
+    the desert's sand, built from a different key, looks different. The
+    same idea gives each realm its own music in lesson 10.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>How does the game get Wren's walking-left frames?</p>
+      <ul>
+        <li>They're typed out as separate strings.</li>
+        <li data-right>It mirrors the walking-right frames.</li>
+        <li>It rotates the walking-up frames.</li>
+      </ul>
+      <p class="why"><code>l = r.mirrored()</code>: one set of side art serves both directions.</p>
+    </div>
+    <div class="q">
+      <p>What is <code>def._spr</code> for?</p>
+      <ul>
+        <li data-right>It caches a monster's painted frames so they're only made once.</li>
+        <li>It stores the monster's speed.</li>
+        <li>It holds the strings the monster is drawn from.</li>
+      </ul>
+      <p class="why">The first call paints and stores them; every call after returns what's stored.</p>
+    </div>
+    <div class="q">
+      <p>Why do the tiles use a seeded random number generator instead of <code>Math.random</code>?</p>
+      <ul>
+        <li>It's more random.</li>
+        <li data-right>The same seed gives the same "random" pattern every time, so tiles look the same on every visit.</li>
+        <li><code>Math.random</code> doesn't work on a canvas.</li>
+      </ul>
+      <p class="why">Seeded randomness looks scattered but is completely repeatable.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hollow-audio">
+  <p>
+    Every sword swish, explosion and fanfare in Hollowcrown, and every
+    realm's theme tune, is <strong>synthesised</strong>: made from simple
+    waves while the game runs, using the browser's Web Audio API. There
+    isn't a single sound file. This lesson looks at <code>audio.js</code>.
+  </p>
+
+  <h2>Switching sound on</h2>
+  <script type="text/plain" data-file="js/audio.js">
+    A.init = function () {
+      if (A.ctx || !AC) return;
+      try {
+        A.ctx = new AC();
+        A.master = A.ctx.createGain(); A.master.gain.value = 0.5; A.master.connect(A.ctx.destination);
+        A.musicGain = A.ctx.createGain(); A.musicGain.gain.value = 0.22; A.musicGain.connect(A.master);
+        A.sfxGain = A.ctx.createGain(); A.sfxGain.gain.value = 0.5; A.sfxGain.connect(A.master);
+        // ... make the noise buffer
+        A.enabled = true;
+        setInterval(A.tick, 25);
+      } catch (e) { A.enabled = false; }
+    };
+  </script>
+  <p>
+    Web Audio works like a set of guitar pedals plugged together. An
+    <code>AudioContext</code> is the whole rig, and
+    <code>ctx.destination</code> is the speakers. A <strong>gain
+    node</strong> is a volume knob. Hollowcrown wires up three: one for
+    music, one for sound effects, and a master knob that both feed into.
+    Muting the game is then one line, setting the master's gain to 0,
+    and the music can sit quieter than the effects without touching
+    either.
+  </p>
+  <p>
+    <code>A.init</code> runs on the player's first key press (lesson 3),
+    because browsers won't start an <code>AudioContext</code> before the
+    player has interacted with the page. If the browser has no Web Audio at
+    all, <code>AC</code> is missing and the game simply stays silent; every
+    sound function checks <code>A.enabled</code> first.
+  </p>
+
+  <h2>One beep</h2>
+  <script type="text/plain" data-file="js/audio.js">
+    function tone(freq, dur, type, vol, slide, when, dest) {
+      if (!A.enabled) return;
+      var c = A.ctx, t = when || c.currentTime;
+      var o = c.createOscillator(), g = c.createGain();
+      o.type = type || 'square';
+      o.frequency.setValueAtTime(freq, t);
+      if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, slide), t + dur);
+      g.gain.setValueAtTime(vol || 0.3, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.connect(g); g.connect(dest || A.sfxGain);
+      o.start(t); o.stop(t + dur + 0.02);
+    }
+  </script>
+  <p>
+    An <strong>oscillator</strong> makes a steady wave at a frequency (how
+    many times a second it vibrates: 440 is the A above middle C). Its
+    <code>type</code> is the wave's shape, and each has a character:
+    <code>'square'</code> is the buzzy sound of old consoles,
+    <code>'triangle'</code> is softer and flute-like,
+    <code>'sawtooth'</code> is harsh and brassy.
+  </p>
+  <p>
+    A steady tone would sound like a test signal, so the oscillator goes
+    through its own gain node, which fades from <code>vol</code> to almost
+    nothing over <code>dur</code> seconds. That fade, an
+    <strong>envelope</strong>, is what turns a tone into a "ping". If
+    <code>slide</code> is given, the pitch glides too: up for a magic
+    sparkle, down for a "you got hurt" groan. Every node is made fresh,
+    used once and thrown away; that's how Web Audio is meant to be used.
+  </p>
+  <p>
+    Thuds, swooshes and explosions aren't notes, they're
+    <strong>noise</strong>. <code>init</code> fills half a second of audio
+    with <code>Math.random()</code> values once, and <code>noise()</code>
+    plays it through a <em>bandpass filter</em> that lets only a band of
+    frequencies through: low for a bomb, high for a sword's swish.
+  </p>
+
+  <h2>A table of sound effects</h2>
+  <script type="text/plain" data-file="js/audio.js">
+    var SFX = {
+      sword: function () { noise(0.09, 0.25, 3000); tone(900, 0.08, 'square', 0.08, 1400); },
+      hurt: function () { tone(160, 0.25, 'sawtooth', 0.3, 60); },
+      bomb: function () { noise(0.6, 0.5, 300); tone(90, 0.5, 'sawtooth', 0.3, 30); },
+      solve: function () {
+        var t = A.ctx.currentTime;
+        [523, 659, 784, 1047].forEach(function (f, i) { tone(f, 0.14, 'triangle', 0.2, null, t + i * 0.08); });
+      },
+      // ... about forty more
+    };
+    A.sfx = function (name) {
+      if (!A.enabled || !SFX[name]) return;
+      try { SFX[name](); } catch (e) { }
+    };
+  </script>
+  <p>
+    Each effect is a tiny recipe mixing a few tones and noises. The sword
+    is a burst of high noise plus a rising blip. "Puzzle solved" is four
+    notes (C, E, G and high C) started 0.08 seconds apart: the
+    <code>when</code> argument schedules a note in the future, so the
+    whole jingle is queued in one go. The rest of the game just says
+    <code>g.sfx('solve')</code> and never thinks about waves.
+  </p>
+
+  <h2>Music from a seed</h2>
+  <p>
+    Each realm's tune isn't written note by note. It's
+    <strong>generated</strong> from the small recipe you saw in the realm's
+    data: <code>{ seed: 'woods', scale: 'major', base: 60, tempo: 128, prog:
+    [0, 3, 4, 0], ... }</code>. <code>A.makeSong</code> uses a seeded random
+    generator (the same trick as the tiles) to pick a melody that wanders
+    up and down the given scale over 64 steps, with a bass line following
+    the chord progression <code>prog</code>, one chord per bar. Same seed,
+    same tune, every time you play.
+  </p>
+  <script type="text/plain" data-file="js/audio.js">
+    function freqOf(song, d, oct) {
+      var n = song.sc.length, o = Math.floor(d / n), idx = ((d % n) + n) % n;
+      var semi = song.sc[idx] + o * 12 + (oct || 0) * 12;
+      return 440 * Math.pow(2, (song.base + semi - 69) / 12);
+    }
+  </script>
+  <p>
+    Notes are stored as positions in the scale, not frequencies.
+    <code>freqOf</code> turns a position into Hz. A scale like major is a
+    list of semitone steps, <code>[0, 2, 4, 5, 7, 9, 11]</code>; position 9
+    is two places into the next octave, so 12 + 4 semitones. Then the
+    standard formula for equal temperament: each semitone multiplies the
+    frequency by the twelfth root of 2, counted from note 69, which is the
+    A at 440 Hz. Change <code>scale</code> to <code>'harm'</code> or
+    <code>'locrian'</code> and the same machinery sounds eerie; that's how
+    the haunted realms get their mood.
+  </p>
+
+  <h2>Scheduling ahead</h2>
+  <script type="text/plain" data-file="js/audio.js">
+    A.tick = function () {
+      var s = A.current;
+      if (!s || !A.enabled) return;
+      var stepDur = 60 / s.tempo / 4;
+      while (A.nextTime < A.ctx.currentTime + 0.12) {
+        var i = A.step % 64, t = A.nextTime;
+        if (s.mel[i] !== null && s.mel[i] !== undefined) tone(freqOf(s, s.mel[i], 1), stepDur * 1.8, s.wave, 0.16, null, t, A.musicGain);
+        // ... bass, arpeggio and drums the same way
+        A.nextTime += stepDur; A.step++;
+      }
+    };
+  </script>
+  <p>
+    Here's a subtle problem. <code>setInterval</code> is unreliable: it
+    might fire 25 ms late if the page is busy, and music played by
+    <code>setInterval</code> would stumble. But the audio clock,
+    <code>ctx.currentTime</code>, is rock steady. So every 25 ms
+    <code>tick</code> looks <strong>0.12 seconds ahead</strong> and
+    schedules any notes due in that window, each at its exact time. A late
+    tick doesn't matter, because the notes were already queued. The music
+    is timed by the audio clock; the interval just keeps the queue topped
+    up. Because <code>A.step % 64</code> wraps round, the 64-step song
+    loops forever.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>What makes a tone sound like a short "ping" instead of a steady beep?</p>
+      <ul>
+        <li>The square wave.</li>
+        <li data-right>A gain envelope that fades the volume to almost nothing over the note's length.</li>
+        <li>Calling <code>stop()</code> straight away.</li>
+      </ul>
+      <p class="why">The oscillator plays through its own gain node, which ramps down from <code>vol</code> to 0.001.</p>
+    </div>
+    <div class="q">
+      <p>Why does the music look 0.12 seconds ahead instead of playing each note when <code>tick</code> runs?</p>
+      <ul>
+        <li>To use less memory.</li>
+        <li data-right><code>setInterval</code> can fire late, but notes queued on the audio clock play exactly on time.</li>
+        <li>Because the tempo is 120.</li>
+      </ul>
+      <p class="why">Timers are jittery; the audio clock isn't. Queuing a little ahead hides the jitter completely.</p>
+    </div>
+    <div class="q">
+      <p>Why does the woods' tune sound the same every time you play?</p>
+      <ul>
+        <li>It's saved in a file.</li>
+        <li data-right>It's generated from a seeded random generator with the seed <code>'woods'</code>.</li>
+        <li>The browser caches the sound.</li>
+      </ul>
+      <p class="why">The same seed produces the same sequence of "random" choices, so the same melody.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hollow-monsters">
+  <p>
+    The README promises a hundred monsters, ten per realm. Writing a
+    hundred separate pieces of code would be a nightmare to build and to
+    fix. Instead, a monster is a <strong>definition</strong>: a plain
+    object of numbers and names, read by one shared piece of code, the
+    <strong>monster runtime</strong> in <code>ai.js</code>.
+  </p>
+
+  <h2>A definition</h2>
+  <script type="text/plain" data-file="js/monsters1.js">
+    D('thornboar', { name: 'Thornboar', world: 1, hp: 4, spd: 0.5, dmg: 2, move: 'charge', mp: { cs: 2.8 }, hw: 7,
+      draw: function (p, f, H) { /* ... */ } });
+    D('oakling', { name: 'Oakling Archer', world: 1, hp: 3, spd: 0.5, move: 'keepaway',
+      mods: [['shoot', { kind: 'arrow', every: 100, spd: 2.2, pat: 'aim' }]],
+      draw: function (p, f, H) { /* ... */ } });
+  </script>
+  <p>
+    Read them like a character sheet. A Thornboar has 4 hit points, walks
+    at 0.5 pixels a step, does 2 damage on contact, and moves by
+    <code>'charge'</code>, with a charge speed (<code>mp.cs</code>) of 2.8.
+    An Oakling Archer moves by <code>'keepaway'</code> (staying at
+    bow range) and has one add-on <strong>module</strong>,
+    <code>'shoot'</code>, which fires an arrow aimed at Wren every 100
+    steps.
+  </p>
+  <script type="text/plain" data-file="js/ai.js">
+    HC.defMonster = function (id, def) {
+      def.id = id; def.hp = def.hp || 2; def.dmg = def.dmg || 1; def.spd = def.spd || 0.6;
+      def.size = def.size || 16; def.hw = def.hw || 6; def.hh = def.hh || 6;
+      def.mods = def.mods || []; def.mp = def.mp || {};
+      HC.MONSTERS[id] = def;
+      if (!def.child) HC.MONSTER_LIST.push(id);
+    };
+  </script>
+  <p>
+    <code>defMonster</code> (called <code>D</code> for short in the
+    monster files) fills in <strong>defaults</strong> for anything left
+    out, so a definition only lists what makes this monster special. A
+    plain blob needs almost nothing; a boss-like brute lists a lot.
+  </p>
+
+  <h2>Behaviours by name</h2>
+  <p>
+    <code>move: 'charge'</code> is just a string. It means something
+    because <code>ai.js</code> has a table of movement behaviours, keyed
+    by name:
+  </p>
+  <script type="text/plain" data-file="js/ai.js">
+    HC.MOVES = {
+      wander: function (m, g, p, d) { wander(m, d.spd, p.min, p.max); },
+      chase: function (m, g, p, d) {
+        var h = g.hero, dist = HC.dist(m.x, m.y, h.x, h.y);
+        if (p.range && dist > p.range) wander(m, d.spd * 0.6);
+        else if (p.direct || d.fly) toward(m, h.x, h.y, d.spd); else cardinalToward(m, h.x, h.y, d.spd);
+      },
+      turret: function (m, g, p, d) { m.face = g.hero.x < m.x ? -1 : 1; m.dir = HC.dirTo(m.x, m.y, g.hero.x, g.hero.y); },
+      // ... charge, patrol, hop, swoop, orbit, burrow, teleport, keepaway, mimic, swarm, sine, bounce, drift, still
+    };
+  </script>
+  <p>
+    About twenty behaviours cover a hundred monsters. Each behaviour only
+    sets the monster's wished-for speed, <code>m.vx</code> and
+    <code>m.vy</code>; it never moves the monster itself. Notice
+    <code>chase</code>: a walking monster heads towards Wren along one axis
+    at a time (<code>cardinalToward</code>), like the old games, while a
+    flying one heads straight at her. One behaviour, two styles, chosen by
+    the data.
+  </p>
+  <p>
+    Modules are the same idea for extras. <code>HC.MODS</code> holds
+    <code>shoot</code>, <code>split</code> (turn into smaller monsters on
+    death), <code>explode</code>, <code>summon</code>, <code>trail</code>
+    (leave fire behind), <code>blink</code>, <code>regen</code> and more.
+    A module can have an <code>update</code> that runs every step and a
+    <code>death</code> that runs when the monster dies. Because a monster
+    can list several, behaviours combine freely: a burrowing mole that
+    throws rocks when it surfaces is <code>move: 'burrow'</code> plus a
+    <code>shoot</code> module with <code>when: 'up'</code>.
+  </p>
+
+  <h2>One update for every monster</h2>
+  <script type="text/plain" data-file="js/ai.js">
+    M.update = function (g) {
+      if (this.dead) return;
+      this.t++; this.anim++;
+      if (this.flash > 0) this.flash--;
+      if (this.spawnT > 0) { this.spawnT--; return; }
+      if (this.kbt > 0) { this.kbt--; g.moveEnt(this, this.kbx, this.kby, this.def); }
+      if (this.frozen > 0) { this.frozen--; return; }
+      if (this.stun > 0) { this.stun--; return; }
+      var def = this.def, mv = HC.MOVES[def.move || 'wander'];
+      if (this.stT > 0) this.stT--;
+      this.vx = 0; this.vy = 0;
+      mv(this, g, def.mp, def);
+      if (this.vx || this.vy) {
+        var hit = g.moveEnt(this, this.vx, this.vy, def);
+        this.blocked = hit;
+        // ... face the way it's moving
+      } else this.blocked = null;
+      for (var i = 0; i < def.mods.length; i++) {
+        var md = def.mods[i], fn = HC.MODS[md[0]];
+        if (fn && fn.update) fn.update(this, g, md[1] || {}, this.ms[md[0]] || (this.ms[md[0]] = {}));
+      }
+    };
+  </script>
+  <p>
+    The order is the rule book every monster follows. A monster that has
+    only just appeared (<code>spawnT</code>, shown as a puff of smoke)
+    does nothing. Knockback from a hit always plays out. Frozen or stunned,
+    it skips the rest. Otherwise its behaviour picks a speed,
+    <code>moveEnt</code> (lesson 6) carries it out against the walls, and
+    <code>blocked</code> is saved so the behaviour can react next step.
+    Then each module gets its turn, each with its own little memory object
+    inside <code>this.ms</code>. Freezing or stunning works on
+    <em>every</em> monster, even ones designed before those items existed,
+    because it's handled here, once.
+  </p>
+
+  <h2>Getting hurt</h2>
+  <script type="text/plain" data-file="js/ai.js">
+    M.hurt = function (g, dmg, src) {
+      if (this.dead || this.hidden || this.invuln || this.spawnT > 0) return false;
+      var def = this.def;
+      if (def.immune && def.immune.indexOf(src.kind) >= 0) { g.sfx('clink'); g.spark(this.x, this.y); return 'blocked'; }
+      // ... a monster with a front shield blocks swords and arrows from the front
+      if (def.weak && def.weak.indexOf(src.kind) >= 0) dmg *= 2;
+      this.hp -= dmg; this.flash = 14;
+      // ... knockback away from the hit, unless def.heavy
+      if (this.hp <= 0) this.die(g); else g.sfx('hit');
+      return true;
+    };
+  </script>
+  <p>
+    <code>src.kind</code> names what did the hitting:
+    <code>'sword'</code>, <code>'arrow'</code>, <code>'bomb'</code>,
+    <code>'fire'</code>, <code>'ice'</code> and so on. A definition can
+    list kinds it's <code>immune</code> to or <code>weak</code> against,
+    and the answer comes back as one of three values: <code>false</code>
+    (it didn't count at all, so an arrow flies on through), <code>'blocked'</code>
+    (it hit but was shrugged off, so an arrow stops) or <code>true</code>
+    (it hurt). <code>flash = 14</code> starts the white flicker using the
+    tinted sprites from lesson 9, and also gives a few steps of safety so
+    one swing can't hit twice.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>A definition leaves out <code>hp</code>. How many hit points does the monster get?</p>
+      <ul>
+        <li>0, so it dies at once.</li>
+        <li data-right>2, the default from <code>defMonster</code>.</li>
+        <li>It's an error.</li>
+      </ul>
+      <p class="why"><code>def.hp = def.hp || 2</code> fills in 2 when nothing is given.</p>
+    </div>
+    <div class="q">
+      <p>What does a movement behaviour in <code>HC.MOVES</code> actually do?</p>
+      <ul>
+        <li>Moves the monster and checks the walls.</li>
+        <li data-right>Sets the speed it wants (<code>vx</code>, <code>vy</code>); <code>M.update</code> then moves it with <code>moveEnt</code>.</li>
+        <li>Draws the monster.</li>
+      </ul>
+      <p class="why">Keeping collision in one place means no behaviour can walk a monster through a wall.</p>
+    </div>
+    <div class="q">
+      <p>Why can the frost wand freeze every monster, even ones written before it existed?</p>
+      <ul>
+        <li>Each monster has its own freezing code.</li>
+        <li data-right>The shared <code>M.update</code> checks <code>frozen</code> and skips the behaviour for every monster.</li>
+        <li>The frost wand deletes the monster's behaviour.</li>
+      </ul>
+      <p class="why">Rules that apply to all monsters live in the runtime, not in a hundred definitions.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hollow-states">
+  <p>
+    A Thornboar wanders until you line up with it, shudders for a moment,
+    charges in a straight line, then stops to catch its breath. That's a
+    <strong>state machine</strong>: the monster is always in exactly one
+    named state, each state does one thing, and the monster moves between
+    states when something happens or a timer runs out. Hollowcrown builds
+    its state machines from two fields and one tiny helper.
+  </p>
+
+  <h2>A state and its timer</h2>
+  <script type="text/plain" data-file="js/ai.js">
+    M.setState = function (s, t) { this.st = s; this.stT = t || 0; };
+  </script>
+  <p>
+    <code>st</code> is the state's name and <code>stT</code> is a timer,
+    counted in steps. <code>setState</code> sets both together, because a
+    state nearly always comes with a duration: "dash for 90 steps", "rest
+    for 40". In <code>M.update</code> (last lesson), the timer ticks down
+    by one each step <em>before</em> the behaviour runs:
+    <code>if (this.stT &gt; 0) this.stT--;</code>. So a behaviour only has
+    to check <code>stT &lt;= 0</code> to know time's up.
+  </p>
+
+  <h2>The charge</h2>
+  <script type="text/plain" data-file="js/ai.js">
+    charge: function (m, g, p, d) {
+      var h = g.hero;
+      if (m.st === 'wind') { m.shake = true; if (m.stT <= 0) { m.shake = false; m.setState('dash', 90); } return; }
+      if (m.st === 'dash') {
+        var v = HC.DIRS[m.ms.cd]; m.vx = v[0] * (p.cs || 2.8); m.vy = v[1] * (p.cs || 2.8);
+        if (m.blocked || m.stT <= 0) { m.setState('rest', 40); g.dust(m.x, m.y); }
+        m.blocked = null; return;
+      }
+      if (m.st === 'rest' && m.stT > 0) return;
+      if (p.still) { m.face = h.x < m.x ? -1 : 1; } else wander(m, d.spd);
+      if ((Math.abs(h.x - m.x) < 8 || Math.abs(h.y - m.y) < 8) && HC.dist(m.x, m.y, h.x, h.y) < (p.range || 120)) {
+        m.ms.cd = HC.dirTo(m.x, m.y, h.x, h.y); m.dir = m.ms.cd; m.setState('wind', p.wind || 18); m.vx = m.vy = 0;
+      }
+    },
+  </script>
+  <p>Read it state by state, from the bottom up:</p>
+  <ol>
+    <li><strong>Wandering</strong> (any other state, including <code>'init'</code> and a finished <code>'rest'</code>): stroll about. If Wren is nearly in line (within 8 pixels across or down) and within range, remember which way she is (<code>m.ms.cd</code>), stop, and switch to <code>'wind'</code> for 18 steps.</li>
+    <li><strong><code>'wind'</code></strong>: shake on the spot. That's the <strong>telegraph</strong>, the warning that gives you time to step aside. When the timer runs out, switch to <code>'dash'</code> for up to 90 steps.</li>
+    <li><strong><code>'dash'</code></strong>: run full speed in the remembered direction. Hit a wall (<code>m.blocked</code>, saved from <code>moveEnt</code>'s result) or run out of time, and switch to <code>'rest'</code> for 40 steps with a puff of dust.</li>
+    <li><strong><code>'rest'</code></strong>: do nothing until the timer runs out. This is your chance to hit back.</li>
+  </ol>
+  <p>
+    Notice the direction is chosen when the wind-up <em>starts</em> and
+    never changes. If you move during the shake, the boar charges where you
+    were. That's what makes it fair and learnable: watch for the shake,
+    step aside, punish the rest.
+  </p>
+
+  <h2>Hiding and appearing</h2>
+  <script type="text/plain" data-file="js/ai.js">
+    burrow: function (m, g, p, d) {
+      var h = g.hero;
+      if (m.st === 'init') m.setState('under', HC.irnd(40, 90));
+      if (m.st === 'under') {
+        m.hidden = true; m.showHidden = false;
+        toward(m, h.x, h.y, d.spd * 1.3);
+        if (m.t % 8 === 0) g.dust(m.x, m.y + 4, 1);
+        if (m.stT <= 0) { m.setState('rise', 24); }
+      } else if (m.st === 'rise') {
+        m.hidden = true; if (m.t % 3 === 0) g.dust(m.x + HC.rnd(-4, 4), m.y + 4, 1);
+        if (m.stT <= 0) { m.hidden = false; m.setState('up', p.up || 100); }
+      } else if (m.st === 'up') {
+        if (p.chase) toward(m, h.x, h.y, d.spd * 0.7);
+        if (m.stT <= 0) m.setState('under', HC.irnd(60, 100));
+      }
+    },
+  </script>
+  <p>
+    A burrower loops through three states: <code>'under'</code> (hidden,
+    tunnelling towards you, leaving a trail of dust),
+    <code>'rise'</code> (still hidden, but the dust gets busier: another
+    telegraph) and <code>'up'</code> (out and hittable). While
+    <code>hidden</code> is true, <code>M.hurt</code> returns
+    <code>false</code> and the monster can't touch you either, so the
+    states decide when the fight can happen. <code>HC.irnd(40, 90)</code>
+    picks a random whole number in that range, so two moles in a room
+    don't pop up in step with each other.
+  </p>
+
+  <h2>A warning before every shot</h2>
+  <script type="text/plain" data-file="js/ai.js">
+    shoot: {
+      update: function (m, g, p, s) {
+        if (m.hidden || m.dormant) { s.t = 0; return; }
+        // ... only in the right state, only in range
+        s.t = (s.t || HC.irnd(0, 40)) + 1;
+        var every = p.every || 90;
+        m.tele = (s.t > every - 14) ? every - s.t : 0;
+        if (s.t >= every) { s.t = 0; m.tele = 0; fire(m, g, p); }
+      }
+    },
+  </script>
+  <p>
+    The shooting module counts up to <code>every</code>. For the last 14
+    steps before it fires, it sets <code>m.tele</code>, and the drawing
+    code flashes a small white pixel over the monster's head while
+    <code>tele</code> is set. Every shot in the game is announced. Starting
+    the count at a random number (<code>HC.irnd(0, 40)</code>) means a row
+    of archers fires raggedly rather than in one volley. Telegraphs and a
+    little randomness are most of what makes the monsters feel alive yet
+    fair.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>A Thornboar starts winding up, then Wren steps out of line. What happens?</p>
+      <ul>
+        <li>It turns to follow her.</li>
+        <li data-right>It charges in the direction it chose when the wind-up began.</li>
+        <li>It cancels the charge.</li>
+      </ul>
+      <p class="why"><code>m.ms.cd</code> is set once, when it enters <code>'wind'</code>, and <code>'dash'</code> only reads it.</p>
+    </div>
+    <div class="q">
+      <p>Why does <code>setState</code> take a timer as well as a name?</p>
+      <ul>
+        <li>Because states must always last 90 steps.</li>
+        <li data-right>Most states last a set time, so naming the state and starting its clock happen together.</li>
+        <li>To slow the game down.</li>
+      </ul>
+      <p class="why">"Dash for 90 steps" is one idea, so it's one call: <code>m.setState('dash', 90)</code>.</p>
+    </div>
+    <div class="q">
+      <p>What is the white flash over a monster's head just before it shoots?</p>
+      <ul>
+        <li>It means the monster is hurt.</li>
+        <li data-right>A telegraph: <code>m.tele</code> is set for the 14 steps before it fires.</li>
+        <li>It means the monster is about to teleport.</li>
+      </ul>
+      <p class="why">Warnings give the player time to react. Every shooter gets one, because the module adds it.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hollow-bosses">
+  <p>
+    Each realm ends with a guardian: a big monster with several attacks, a
+    health bar, and a weakness to that realm's item. Bosses are built
+    exactly like monsters (a definition read by a shared runtime, a state
+    machine underneath) but the runtime in <code>bosses.js</code> adds
+    three ideas: a fixed rhythm of states, <strong>phases</strong> that
+    make the fight harder as it goes, and a <strong>weak spot</strong>
+    that turns the tables.
+  </p>
+
+  <h2>Move, warn, attack</h2>
+  <p>
+    A boss's states are the same for every boss:
+  </p>
+  <ol>
+    <li><code>'intro'</code>: the boss appears and roars. It can't be hurt yet.</li>
+    <li><code>'move'</code>: it moves in its own style (walking at you, floating in figures of eight, pacing at the top of the room) for a while.</li>
+    <li><code>'tele'</code>: it picks an attack and <em>telegraphs</em> it: flashing white, and often drawing red-and-yellow warning markers where the attack will land.</li>
+    <li><code>'atk'</code>: the attack runs. Then back to <code>'move'</code>.</li>
+  </ol>
+  <script type="text/plain" data-file="js/bosses.js">
+    if (this.stT <= 0) {
+      var list = d.phases[this.ph];
+      var name = list[(this.ms.ai = ((this.ms.ai || 0) + 1 + (Math.random() < 0.3 ? 1 : 0)) % list.length)];
+      this.atk = HC.ATTACKS[name]; this.atkName = name; this.markers = [];
+      this.setState('tele', this.atk.tele || 30); this.ms.tA = {};
+      if (this.atk.setup) this.atk.setup(this, g, this.ms.tA);
+    }
+  </script>
+  <p>
+    When <code>'move'</code> runs out, the boss picks its next attack from
+    a list. Attacks live in a shared library, <code>HC.ATTACKS</code>, as
+    objects with a telegraph length and functions like <code>setup</code>
+    and <code>run</code>, so many bosses can share "fan of shots" or
+    "leap and slam" while each boss's definition just lists names. The
+    choice is <em>mostly</em> in order (the next one in the list) but
+    sometimes skips one (a 30% chance). That keeps a fight readable
+    enough to learn without being completely predictable.
+  </p>
+
+  <h2>Phases</h2>
+  <script type="text/plain" data-file="js/bosses.js">
+    B.checkPhase = function (g) {
+      if (this.hp <= 0) { this.hp = 0; this.setState('dying', 120); /* ... */ return; }
+      var frac = this.hp / this.maxHp, np = frac < 0.34 ? 2 : frac < 0.67 ? 1 : 0;
+      if (np > this.ph) { this.ph = np; this.stun = 0; this.setState('phase', 70); g.sfx('roar'); g.shake(24); g.clearEnemyProjs(); }
+    };
+  </script>
+  <p>
+    <code>d.phases</code> is a list of attack lists, one per phase. After
+    every hit, <code>checkPhase</code> works out what fraction of health is
+    left: above two thirds is phase 0, above one third phase 1, below that
+    phase 2. Crossing a line triggers a short <code>'phase'</code> state
+    where the boss roars, the screen shakes, every enemy shot vanishes and
+    the boss can't be hurt. Then the fight resumes with the new phase's
+    attacks, and in <code>'move'</code> the boss is faster too
+    (<code>d.spd * (1 + this.ph * 0.25)</code>). Each boss even has three
+    sets of sprites, so it can look angrier as the fight goes on.
+  </p>
+  <p>
+    <code>np &gt; this.ph</code> means phases only ever go up. A boss that
+    somehow got health back wouldn't calm down again.
+  </p>
+
+  <h2>The weak spot</h2>
+  <script type="text/plain" data-file="js/bosses.js">
+    B.hurt = function (g, dmg, src) {
+      if (this.dead || this.invuln || this.hidden || this.st === 'dying' || this.st === 'intro') return false;
+      var d = this.def;
+      if (d.weak.indexOf(src.kind) >= 0 && this.stun <= 0) {
+        this.stun = d.stunT || 160; this.flash = 16; this.hp -= 2;
+        // ... cancel the current attack
+        this.checkPhase(g); return true;
+      }
+      var real = dmg;
+      if (this.stun > 0) real = (src.kind === 'sword' || src.kind === 'spin') ? dmg * 3 : dmg * 2;
+      else if (src.kind === 'sword' || src.kind === 'spin') real = Math.min(1, dmg);
+      this.hp -= real; this.flash = 12;
+      // ...
+      this.checkPhase(g);
+      return true;
+    };
+  </script>
+  <p>
+    This is the heart of every boss fight. Each boss is
+    <code>weak</code> to the item from its own realm: the woods' guardian
+    to arrows, the desert's to bombs, and so on. Hitting it with that
+    <strong>stuns</strong> it for about 160 steps: it stops attacking,
+    drops to the ground and wobbles. While it's stunned, sword hits do
+    <em>triple</em> damage. When it isn't, a sword can only ever do 1 point,
+    whatever the charge. So the fight has a shape: survive, find an
+    opening to use the item, then rush in with the sword. The game teaches
+    you each new item in its dungeon, then tests you on it with the boss.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>A boss has 25 of its 50 health left. Which phase is it in?</p>
+      <ul>
+        <li>0</li>
+        <li data-right>1</li>
+        <li>2</li>
+      </ul>
+      <p class="why">25 / 50 is 0.5: below 0.67, but not below 0.34, so phase 1.</p>
+    </div>
+    <div class="q">
+      <p>A stunned boss is hit by a sword swing worth 1 damage. How much health does it lose?</p>
+      <ul>
+        <li>1</li>
+        <li>2</li>
+        <li data-right>3</li>
+      </ul>
+      <p class="why">While <code>stun &gt; 0</code>, sword and spin damage is tripled.</p>
+    </div>
+    <div class="q">
+      <p>Why are attacks kept in a shared library, <code>HC.ATTACKS</code>?</p>
+      <ul>
+        <li data-right>Many bosses can reuse the same attack; each boss just lists the names it uses in each phase.</li>
+        <li>Because bosses can only have one attack.</li>
+        <li>So attacks run faster.</li>
+      </ul>
+      <p class="why">Same pattern as monster behaviours: write the code once, choose it by name in the data.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hollow-save">
+  <p>
+    A ten-realm adventure takes many evenings, so the game has to remember
+    where you got to. Hollowcrown saves to <code>localStorage</code>, the
+    browser's small per-site storage, and the whole save is one plain
+    object.
+  </p>
+
+  <h2>What's in a save</h2>
+  <script type="text/plain" data-file="js/core.js">
+    HC.SAVE_KEY = 'hollowcrown_save_v1';
+    HC.newSave = function () {
+      return {
+        v: 1, maxHp: 6, hp: 6, glints: 0, arrows: 0, bombs: 0, heartPieces: 0,
+        items: {}, equip: null, unlocked: 1, shards: [], keys: {}, bossKeys: {},
+        flags: {}, visited: {}, checkpoint: { world: 0, area: 'hub', room: 'h1' }, deaths: 0, cleared: false
+      };
+    };
+  </script>
+  <p>
+    Everything about your progress is here, and nothing else: health
+    (counted in half hearts, so 6 is three hearts), money, ammunition,
+    which items you own and which is equipped, how many waystones are
+    awake (<code>unlocked</code>), which Embers you've recovered
+    (<code>shards</code>), keys per realm, and a few more. Monsters,
+    projectiles and the current room aren't saved at all; they're
+    rebuilt when you play. While playing, the live save is
+    <code>HC.state</code>, and the whole game reads and changes that one
+    object.
+  </p>
+
+  <h2>Flags: remembering the world</h2>
+  <p>
+    How does the game remember that you opened a particular chest, pushed
+    a particular block, or solved a particular puzzle? With
+    <code>flags</code>, an object of simple string keys:
+  </p>
+  <script type="text/plain" data-file="js/game.js">
+    R.solved = true; HC.state.flags[R.key + ':solved'] = true;          // "w3:d5:solved"
+    chest.open = true; S.flags[chest.flag] = true;                      // "w1:d3:chest7_5"
+    S.flags['w' + w + ':' + L.key] = true;                              // "w2:L5" (a door was unlocked)
+    if (persist) HC.state.flags[g.room.key + ':t' + c + '_' + r] = ch;  // "w2:o2:t2_7" (a tile changed)
+  </script>
+  <p>
+    Each room has a <code>key</code> like <code>'w3:d5'</code>: realm 3,
+    dungeon room 5. Anything worth remembering is stored under that key
+    plus a description. One flat object, no nesting, easy to read in the
+    browser's developer tools.
+  </p>
+  <p>
+    Now recall that every room is rebuilt from its template on every visit
+    (lessons 4 and 5). <code>buildRoom</code> finishes by reading the
+    flags back: tiles that were changed are changed again, opened chests
+    are marked open, moved blocks go where you left them, and solved
+    puzzles stay solved. So the template is the room as it was
+    <em>designed</em>, and the flags are only the
+    <strong>differences</strong> you made. That keeps a save tiny, even
+    after visiting a hundred rooms.
+  </p>
+
+  <h2>Saving and loading safely</h2>
+  <script type="text/plain" data-file="js/core.js">
+    HC.storage = function () {
+      try { return window.localStorage || null; } catch (e) { return null; }
+    };
+    HC.saveGame = function () {
+      var ls = HC.storage(); if (!ls || !HC.state) return;
+      try { ls.setItem(HC.SAVE_KEY, JSON.stringify(HC.state)); } catch (e) { }
+    };
+    HC.loadGame = function () {
+      var ls = HC.storage(); if (!ls) return null;
+      try {
+        var s = ls.getItem(HC.SAVE_KEY);
+        if (!s) return null;
+        var o = JSON.parse(s), base = HC.newSave();
+        for (var k in base) if (!(k in o)) o[k] = base[k];
+        return o;
+      } catch (e) { return null; }
+    };
+  </script>
+  <p>
+    <code>localStorage</code> only stores strings, so the save goes
+    through <code>JSON.stringify</code> on the way in and
+    <code>JSON.parse</code> on the way out. And everything is wrapped in
+    <code>try</code>: some browsers refuse storage for pages opened as
+    files, or in private windows, and simply <em>touching</em>
+    <code>localStorage</code> can throw an error. If that happens the game
+    still runs; it just can't save. A corrupt save is treated like no save.
+  </p>
+  <p>
+    The loop at the end of <code>loadGame</code> is the clever part. For
+    every field a brand-new save has, if the loaded save is missing it, it
+    gets the default. Imagine the game adds a new field next month, say a
+    count of fish caught. Saves made today don't have it, but they'll load
+    with the default instead of breaking. A game that is still being
+    built, like this one, needs exactly that: old saves keep working as
+    new features arrive. (<code>v: 1</code> and the <code>_v1</code> in the
+    key leave room for a bigger change later, when a new version could
+    convert old saves deliberately.)
+  </p>
+
+  <h2>When it saves</h2>
+  <p>
+    There's no save menu. <code>enterRoom</code> sets
+    <code>checkpoint</code> to the realm and area you're in and saves, so
+    every room you walk into is a save point. It also saves after you read
+    the message for a treasure, when you close the pause screen, and after
+    buying something. When you die and choose to continue,
+    <code>g.respawn</code> reads the checkpoint and puts you at the start
+    of that area: the entrance of the dungeon, or the arrival portal of
+    the realm.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Why is touching <code>localStorage</code> wrapped in <code>try</code>?</p>
+      <ul>
+        <li>To make it faster.</li>
+        <li data-right>Some browsers throw an error for storage in private windows or pages opened as files.</li>
+        <li>Because <code>JSON.stringify</code> often fails.</li>
+      </ul>
+      <p class="why">If storage isn't allowed, the game should still run, just without saving.</p>
+    </div>
+    <div class="q">
+      <p>An old save has no <code>deaths</code> field. What does <code>loadGame</code> do?</p>
+      <ul>
+        <li>Refuses to load it.</li>
+        <li data-right>Fills in <code>deaths</code> from a fresh <code>newSave()</code>, so it's 0.</li>
+        <li>Starts a new game.</li>
+      </ul>
+      <p class="why">Copying missing fields from the defaults keeps old saves working when new fields are added.</p>
+    </div>
+    <div class="q">
+      <p>Why does the save store flags instead of every room's whole tile grid?</p>
+      <ul>
+        <li data-right>Rooms are rebuilt from their templates, so only the changes the player made need remembering.</li>
+        <li><code>localStorage</code> can't store arrays.</li>
+        <li>Because tiles can't change.</li>
+      </ul>
+      <p class="why">Template plus differences gives the same room back, from a much smaller save.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="hollow-tests">
+  <p>
+    How do you know a ten-realm game still works after you change
+    something? Play every realm again? That takes hours. Hollowcrown comes
+    with a <strong>smoke test</strong> instead, <code>tests/smoke.js</code>,
+    that plays the whole game by itself in a few seconds, without a
+    browser or a screen. You run it with Node.js:
+    <code>node tests/smoke.js</code>.
+  </p>
+
+  <h2>A pretend browser</h2>
+  <p>
+    The game expects a <code>document</code>, canvases,
+    <code>localStorage</code> and so on, and Node has none of them. So the
+    test builds a pretend world with just enough in it:
+  </p>
+  <script type="text/plain" data-file="tests/smoke.js">
+    function makeCtx() {
+      const target = {
+        createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+        // ...
+      };
+      return new Proxy(target, {
+        get(t, k) { if (k in t) return t[k]; return typeof k === 'string' ? (t[k] = function () { }) : undefined; },
+        set(t, k, v) { t[k] = v; return true; }
+      });
+    }
+    const store = {};
+    const sandbox = {
+      console, Math, JSON, Date, Int32Array, Uint8ClampedArray, // ...
+      document: { createElement: () => makeCanvas(), getElementById: () => makeCanvas(), addEventListener() { } },
+      localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
+      navigator: { getGamepads: () => [] }, performance: { now: () => Date.now() }, requestAnimationFrame: () => 0,
+      // ...
+    };
+  </script>
+  <p>
+    The clever bit is the fake drawing context. A
+    <code>Proxy</code> is an object that can intercept every property
+    lookup. Asked for any property it doesn't have, like
+    <code>fillRect</code> or <code>drawImage</code>, this one makes up an
+    empty function on the spot and hands it over. So the game can call
+    any of the dozens of canvas methods and they all quietly do nothing.
+    The drawing code still <em>runs</em>, so a bug that throws an error
+    while drawing is still caught; nothing is actually drawn.
+  </p>
+  <p>
+    The gamepad list is always empty, the storage is a plain object, and
+    <code>requestAnimationFrame</code> does nothing, because the test will
+    run the steps itself.
+  </p>
+
+  <h2>Loading the real game</h2>
+  <script type="text/plain" data-file="tests/smoke.js">
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    // A regular expression picks out every <script src="..."> tag, in order.
+    const scripts = [...html.matchAll(scriptTag)].map(m => m[1]);
+    for (const s of scripts) vm.runInContext(fs.readFileSync(path.join(ROOT, s), 'utf8'), sandbox, { filename: s });
+    const HC = sandbox.HC, g = HC.G, I = HC.input;
+  </script>
+  <p>
+    The test reads <code>index.html</code> and pulls out every
+    <code>&lt;script src&gt;</code> in order, so the test and the page can
+    never disagree about which files exist. Node's <code>vm</code> module
+    runs each one inside the pretend world, exactly as a browser would run
+    them one after another. Here the choices from the first lesson pay
+    off: because every file is a plain script that hangs its work on one
+    global <code>HC</code>, the test can load the whole game and then
+    reach in and use any part of it.
+  </p>
+
+  <h2>Playing with a virtual controller</h2>
+  <script type="text/plain" data-file="tests/smoke.js">
+    function step(n, randomInput) {
+      const keys = ['up', 'down', 'left', 'right', 'a', 'b'];
+      for (let i = 0; i < n; i++) {
+        if (randomInput) { /* every 12 steps, hold a random direction and maybe a button */ }
+        HC.step();
+        if (g.scene === 'dialog') { I.virt.a = (i % 2 === 0); }
+        // ...
+      }
+    }
+  </script>
+  <p>
+    Remember <code>I.virt</code> from lesson 3? It's the third input
+    source, after the keyboard and the gamepad, and it's here for this.
+    The test holds buttons by setting <code>I.virt.left = true</code> and
+    calls <code>HC.step()</code> directly, as fast as it likes: thousands
+    of steps a second, because the fixed-step design (lesson 2) doesn't
+    care how much real time passes. When a dialogue box appears, it taps
+    <code>a</code> to read on, like an impatient player.
+  </p>
+
+  <h2>What it checks</h2>
+  <p>
+    With the game loaded and a controller in hand, the test boots the
+    game, visits every room of every realm, spawns and defeats every
+    monster, fights every boss through its phases, and searches each
+    realm tile by tile to confirm that the item, the keys, the gates and
+    the puzzles can all be reached in the right order. Each check calls a
+    tiny <code>ok(condition, message)</code> helper that counts passes and
+    prints the failures. If someone edits a template and accidentally
+    walls off the boss key, the test says so in seconds, long before a
+    player gets stuck for real.
+  </p>
+
+  <div class="tip">
+    <strong>The whole build, in one sentence:</strong> one canvas and a
+    list of plain scripts share an <code>HC</code> namespace; a fixed-step
+    loop reads one virtual controller; rooms are text templates joined by
+    a shared skeleton and moved through with centred boxes; every pixel
+    and note is made by code from palettes, recipes and seeds; monsters and
+    bosses are data driven by little state machines; and a save is just the
+    differences, all checked by a test that plays the game by itself.
+  </div>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Why does the fake canvas context use a <code>Proxy</code>?</p>
+      <ul>
+        <li>To draw the game as text.</li>
+        <li data-right>So any canvas method the game calls exists and does nothing, without listing them all.</li>
+        <li>To make the game run faster in the browser.</li>
+      </ul>
+      <p class="why">Asked for a missing property, the proxy makes an empty function, so <code>ctx.anything()</code> just works.</p>
+    </div>
+    <div class="q">
+      <p>How does the test press buttons?</p>
+      <ul>
+        <li>By sending fake keyboard events.</li>
+        <li data-right>By setting <code>HC.input.virt</code>, which <code>I.update</code> merges with the keyboard and pad.</li>
+        <li>By editing Wren's position directly.</li>
+      </ul>
+      <p class="why">A third input source made just for scripts means the game can't tell the test from a player.</p>
+    </div>
+    <div class="q">
+      <p>Why does the test read the script list out of <code>index.html</code>?</p>
+      <ul>
+        <li>Because Node can't list files.</li>
+        <li data-right>So the test always loads the same files, in the same order, as the real page.</li>
+        <li>To check the HTML for typos.</li>
+      </ul>
+      <p class="why">One list, used by both, can't drift out of step when a new file is added.</p>
+    </div>
+  </div>
+</section>
+
+</main>
+</div>
+<script type="module" src="js/lessons.js"></script>
+</body>
+</html>

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="css/tutorial.css">
+<title>Lab Check | Arcade Tutorial</title>
+<style>
+  .check {
+    width: min(100%, 1000px);
+    padding: 28px;
+  }
+
+  .check table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .check th,
+  .check td {
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .check .ok {
+    color: var(--green);
+  }
+
+  .check .bad {
+    color: var(--red);
+  }
+</style>
+</head>
+<body>
+<!--
+  A check for whoever maintains the tutorial (it isn't linked from the
+  site). It runs every lab's solution, which must pass every test, and
+  its starter code, which must fail at least one.
+-->
+<main class="check">
+  <h1>Lab check</h1>
+  <p id="summary" role="status">Running...</p>
+  <table>
+    <thead>
+      <tr><th>Lab</th><th>Solution</th><th>Starter</th><th>Notes</th></tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+</main>
+<script type="module">
+  import { courses } from "./js/course.js";
+  import { runLab } from "./js/runner.js";
+
+  const rows = document.getElementById("rows");
+  const summary = document.getElementById("summary");
+  // check.html?only=lights-out,pebble-nim checks just those labs.
+  const only = new URLSearchParams(location.search).get("only")?.split(",");
+  const labs = courses.flatMap((course) => {
+    return course.steps.filter((step) => step.lab);
+  }).filter((step) => !only || only.includes(step.id));
+
+  function cell(row, text, good) {
+    const td = document.createElement("td");
+    td.textContent = text;
+    if (good !== undefined) td.className = good ? "ok" : "bad";
+    row.append(td);
+  }
+
+  let fine = 0;
+  for (const step of labs) {
+    // Labs run one after another: they share the hidden test frame.
+    const lab = (await import(`./js/labs/${step.id}.js`)).default;
+    const solved = await runLab(lab, lab.solution ?? {});
+    const started = await runLab(lab, lab.starter);
+    const solvedPasses = solved.filter((r) => r.passed).length;
+    const startedPasses = started.filter((r) => r.passed).length;
+    const solutionOk = Boolean(lab.solution) &&
+      solvedPasses === lab.tests.length;
+    const starterOk = startedPasses < lab.tests.length;
+    const notes = solved
+      .map((r, i) => (r.passed ? "" : `Test ${i + 1}: ${r.error}`))
+      .filter(Boolean);
+    if (!lab.solution) notes.unshift("No solution in the lab module.");
+    const row = document.createElement("tr");
+    row.dataset.lab = step.id;
+    row.dataset.ok = String(solutionOk && starterOk);
+    cell(row, step.title);
+    cell(row, `${solvedPasses} of ${lab.tests.length} pass`, solutionOk);
+    cell(row, `${startedPasses} of ${lab.tests.length} pass`, starterOk);
+    cell(row, notes.join(" "));
+    rows.append(row);
+    if (solutionOk && starterOk) fine += 1;
+  }
+  summary.textContent = `${fine} of ${labs.length} labs check out.`;
+  document.body.dataset.done = "true";
+</script>
+</body>
+</html>

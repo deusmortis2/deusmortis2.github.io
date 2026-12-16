@@ -1,0 +1,2451 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
+<link rel="stylesheet" href="css/tutorial.css">
+<title>Chess Tournament | Arcade Tutorial</title>
+</head>
+<body data-course="chess">
+<header class="topbar">
+  <a class="brand" href="index.html">ARCADE TUTORIAL</a>
+  <nav>
+    <a href="../arcade/chess.html">Play Chess Tournament</a>
+    <a href="index.html">Course map</a>
+  </nav>
+</header>
+<div class="lesson-layout">
+<nav class="sidebar" aria-label="Lessons in this course">
+  <h2></h2>
+  <ol class="steps"></ol>
+</nav>
+<main class="lesson">
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="chess-tour">
+  <p>
+    Chess Tournament is the arcade's chess game. You pick one of six
+    difficulty tiers, then climb a ladder of ten opponents, from Dot
+    Puddleby (who "moves whichever piece looks lonely") to Queen Obsidian,
+    the reigning champion. Beat an opponent to unlock the next. Have a game
+    first: <a href="../arcade/chess.html">play Chess Tournament</a> on your
+    site's free arcade, then come back.
+  </p>
+  <p>
+    In the tic-tac-toe course you built a CPU that plays out every
+    possible future. Chess is far too big for that: there are more possible
+    games of chess than atoms in the universe. So this game has a proper
+    <strong>chess engine</strong>, written from scratch in plain
+    JavaScript, and this course is mostly about how that engine works: how
+    it stores the board, finds the legal moves, judges a position and
+    searches ahead in the time it's given. At the end you'll see how the
+    page, the opponents and the saved progress sit on top of it.
+  </p>
+
+  <h2>The page</h2>
+  <script type="text/plain" data-lang="html" data-file="chess.html">
+    <main class="screen ch-screen">
+      <h1 class="heading">CHESS TOURNAMENT</h1>
+
+      <section id="tiers" class="ch-view" hidden>
+        <p class="subtitle">PICK YOUR TIER</p>
+        <div id="tier-list" class="ch-tiers"></div>
+        ...
+      </section>
+
+      <section id="ladder" class="ch-view" hidden>
+        <p id="ladder-title" class="subtitle"></p>
+        <ol id="ladder-list" class="ch-ladder"></ol>
+        ...
+      </section>
+
+      <section id="play" class="ch-view ch-play" hidden>
+        <div class="ch-board-wrap">
+          <div class="ch-who ch-them">...</div>
+          <div id="board" class="ch-board" role="group" aria-label="Chess board"></div>
+          <div class="ch-who ch-you">...</div>
+        </div>
+        <aside class="ch-side">
+          <p id="status" class="status" role="status" aria-live="polite"></p>
+          <ol id="moves" class="ch-moves" aria-label="Moves"></ol>
+          ...
+        </aside>
+      </section>
+
+      <section id="champion" class="ch-view" hidden>...</section>
+    </main>
+
+    <dialog id="promote" class="ch-promote" aria-labelledby="promote-title">
+      <p id="promote-title" class="subtitle">PROMOTE TO</p>
+      <div id="promote-list" class="ch-promote-list"></div>
+    </dialog>
+    <script type="module" src="js/chess/game.js"><\/script>
+  </script>
+
+  <h2>Things to notice</h2>
+  <ul>
+    <li><strong>Four views, all hidden.</strong> The tier picker, the ladder, the game and the champion screen are all on the page from the start. JavaScript shows one at a time by flipping <code>hidden</code>.</li>
+    <li><strong>No canvas.</strong> <code>#board</code> is an empty <code>&lt;div&gt;</code>. JavaScript fills it with 64 real <code>&lt;button&gt;</code>s, so the board works with a mouse, a finger and the keyboard, and a screen reader can read every square.</li>
+    <li><strong><code>role="status"</code> and <code>aria-live="polite"</code></strong> on the status line, so "Check! Your move" is read out.</li>
+    <li><strong>A <code>&lt;dialog&gt;</code></strong> for choosing what a pawn promotes to. Browsers give dialogs a backdrop, focus handling and the Escape key for free.</li>
+    <li><strong>One script</strong>, <code>game.js</code>, as a module. It imports everything else.</li>
+  </ul>
+
+  <h2>The files</h2>
+  <p>Everything lives in <code>js/chess/</code>, and each file has one job:</p>
+  <ul>
+    <li><code>engine.js</code>: the rules. The board, legal moves, check, mate, draws and the text formats for moves. No DOM at all.</li>
+    <li><code>search.js</code>: the home-made opponent. It judges positions and searches ahead.</li>
+    <li><code>ai-worker.js</code>: runs the search in a background thread, so the page never freezes.</li>
+    <li><code>brains.js</code>: one way for the page to ask any opponent for a move, whether it's the home-made engine or Stockfish.</li>
+    <li><code>opponents.js</code>: the ten characters and the six tiers of strength settings.</li>
+    <li><code>board.js</code> and <code>pieces.js</code>: drawing the board and the pieces.</li>
+    <li><code>match.js</code>: one game, from your first click to checkmate.</li>
+    <li><code>progress.js</code>: your place on the ladder, saved in the browser.</li>
+    <li><code>game.js</code>: the page itself, switching views and wiring the buttons.</li>
+    <li><code>engine.test.mjs</code> and <code>progress.test.mjs</code>: tests that run in Node, not the browser.</li>
+  </ul>
+  <p>
+    Keeping the rules free of the DOM is the most important decision here.
+    It means the same <code>engine.js</code> runs on the page, inside the
+    background worker, and in Node for the tests. The opening comment says
+    so:
+  </p>
+  <script type="text/plain" data-file="js/chess/engine.js">
+    // The chess rules: board, legal moves, check, mate, draws, FEN, SAN and
+    // UCI move text. No DOM, so it runs on the page, in the AI worker and in
+    // node (engine.test.mjs runs perft on it).
+  </script>
+
+  <h2>And the vendor folder?</h2>
+  <p>
+    Tiers 1 to 3 use the home-made engine. Tiers 4 to 6 are much stronger:
+    they use <strong>Stockfish</strong>, one of the best chess engines in
+    the world. <code>js/chess/vendor/</code> holds an unmodified copy of
+    Stockfish 18 Lite compiled to WebAssembly (a fast, compact format
+    browsers can run alongside JavaScript), plus its licence and a note of
+    where it came from. Stockfish is free software under the GNU GPL, which
+    lets anyone use it as long as they say where the source is, which is
+    why the page has a credits line at the bottom. We won't look inside
+    those files. You'll see how the game talks to Stockfish in the Web
+    Worker lesson.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Why is the board made of 64 buttons instead of drawn on a canvas?</p>
+      <ul>
+        <li>Buttons draw faster than a canvas.</li>
+        <li data-right>Buttons work with mouse, touch and keyboard, and screen readers can read them.</li>
+        <li>A canvas can't show chess pieces.</li>
+      </ul>
+      <p class="why">A chessboard is a grid of things you press, which is exactly what buttons are for. Nothing on it needs to move smoothly, so a canvas would add work and lose accessibility.</p>
+    </div>
+    <div class="q">
+      <p>Why does <code>engine.js</code> avoid the DOM completely?</p>
+      <ul>
+        <li>The DOM is slow.</li>
+        <li>Modules aren't allowed to use the DOM.</li>
+        <li data-right>So the same rules can run on the page, in a Web Worker and in Node tests, where there is no page.</li>
+      </ul>
+      <p class="why">Workers and Node have no <code>document</code>. Rules that never touch it can run anywhere.</p>
+    </div>
+    <div class="q">
+      <p>What is in <code>js/chess/vendor/</code>?</p>
+      <ul>
+        <li>The home-made engine.</li>
+        <li data-right>An unmodified copy of Stockfish, with its licence and source details.</li>
+        <li>The piece images.</li>
+      </ul>
+      <p class="why">"Vendor" is the usual name for third-party code kept in a project. Tiers 4 to 6 load it.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="chess-board">
+  <p>
+    The first decision in any chess engine is how to store the board. The
+    obvious choice is an array of 64 squares. This engine uses an array of
+    <strong>128</strong>, and the reason is a lovely trick.
+  </p>
+  <script type="text/plain" data-file="js/chess/engine.js">
+    // The board is 0x88: square = rank * 16 + file, rank 0 is White's home
+    // rank. Pieces are signed: positive White, negative Black.
+    //   1 pawn  2 knight  3 bishop  4 rook  5 queen  6 king
+
+    export const PAWN = 1;
+    export const KNIGHT = 2;
+    // ...
+    export const KING = 6;
+
+    export class Position {
+      constructor(fen = startFen) {
+        this.board = new Int8Array(128);
+        this.kings = [0, 0];
+        // ...
+      }
+    }
+  </script>
+
+  <h2>Files, ranks and numbers</h2>
+  <p>
+    Chess players name the columns <strong>files</strong>
+    (<code>a</code> to <code>h</code>) and the rows <strong>ranks</strong>
+    (<code>1</code> to <code>8</code>). White starts on ranks 1 and 2. The
+    engine counts both from 0 and turns a square into one number:
+    <code>rank * 16 + file</code>. So <code>a1</code> is 0, <code>h1</code>
+    is 7, <code>a2</code> is 16 and <code>e4</code> is
+    <code>3 * 16 + 4 = 52</code>.
+  </p>
+  <p>
+    Why 16 and not 8? Each rank has 8 real squares (files 0 to 7) followed
+    by 8 pretend ones (8 to 15) that are always empty and never used. Laid
+    out as rows of 16, the board looks like this, with the real board on
+    the left and the padding on the right:
+  </p>
+  <script type="text/plain" data-lang="text">
+    rank 8:  112 113 114 115 116 117 118 119 | 120 ... 127
+    ...
+    rank 2:   16  17  18  19  20  21  22  23 |  24 ...  31
+    rank 1:    0   1   2   3   4   5   6   7 |   8 ...  15
+  </script>
+
+  <h2>The 0x88 trick</h2>
+  <p>
+    <code>0x88</code> is hexadecimal for 136, which in binary is
+    <code>10001000</code>. It has two bits set: 8 and 128.
+  </p>
+  <ul>
+    <li>Bit 8 is set for every padding square (files 8 to 15).</li>
+    <li>Bit 128 is set for every number from 128 up, past the top rank. It's also set for small negative numbers, the way JavaScript stores them in binary.</li>
+    <li>Every real square has neither bit set.</li>
+  </ul>
+  <p>
+    So one quick test, <code>sq &amp; 0x88</code>, answers "is this square
+    on the board?". It's 0 on the board and not 0 off it. The
+    <code>&amp;</code> is a <strong>bitwise AND</strong>: it keeps only
+    the bits set in both numbers. When a knight on <code>h1</code> (7)
+    tries to jump two files right to 9, there's no wrap-around onto the
+    next rank: 9 is padding, and <code>9 &amp; 0x88</code> is 8. With a
+    plain 64-square board you'd need separate checks on the rank and file
+    for every step.
+  </p>
+
+  <h2>Signed pieces</h2>
+  <p>
+    Each square holds one small number. <code>0</code> is empty, 1 to 6
+    are White's pieces and -1 to -6 are Black's. <code>Math.abs(p)</code>
+    gives the type, and the sign gives the colour. The engine also stores
+    whose turn it is as <code>1</code> (White) or <code>-1</code> (Black)
+    in <code>this.side</code>, so <code>p * this.side &gt; 0</code> means
+    "this is one of my pieces" whichever side is moving. You'll see that
+    pattern again and again.
+  </p>
+  <p>
+    <code>Int8Array(128)</code> is a <strong>typed array</strong>: 128
+    numbers that can each be from -128 to 127. It uses one byte per square,
+    starts full of zeros, and is quicker to read and write than an ordinary
+    array, which matters when the search looks at millions of positions.
+  </p>
+
+  <h2>Names to numbers and back</h2>
+  <script type="text/plain" data-file="js/chess/engine.js">
+    export const fileOf = (sq) => sq & 7;
+    export const rankOf = (sq) => sq >> 4;
+    export const squareName = (sq) =>
+      "abcdefgh"[sq & 7] + String((sq >> 4) + 1);
+    export const squareFrom = (name) =>
+      (Number(name[1]) - 1) * 16 + "abcdefgh".indexOf(name[0]);
+  </script>
+  <ul>
+    <li><strong><code>sq &amp; 7</code></strong> keeps the lowest three bits, which is the same as <code>sq % 16</code> for a real square: the file.</li>
+    <li><strong><code>sq &gt;&gt; 4</code></strong> shifts the bits four places right, dropping them. That's dividing by 16 and rounding down: the rank.</li>
+  </ul>
+
+  <h2>Loading a position from FEN</h2>
+  <p>
+    A <strong>FEN</strong> string describes a whole chess position in one
+    line. This is the start:
+  </p>
+  <script type="text/plain" data-file="js/chess/engine.js">
+    export const startFen =
+      "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+  </script>
+  <p>
+    The first part lists the ranks from 8 down to 1, separated by
+    <code>/</code>. Letters are pieces (capitals White, small letters
+    Black) and digits count empty squares. Then come whose turn it is,
+    castling rights, the en passant square, and two move counters.
+    <code>load</code> reads it a character at a time:
+  </p>
+  <script type="text/plain" data-file="js/chess/engine.js">
+    const letters = " pnbrqk";
+
+    load(fen) {
+      const [placement, side, castle, ep, half, full] = fen.trim().split(/\s+/);
+      this.board.fill(0);
+      let rank = 7;
+      let file = 0;
+      for (const ch of placement) {
+        if (ch === "/") {
+          rank -= 1;
+          file = 0;
+        } else if (/\d/.test(ch)) {
+          file += Number(ch);
+        } else {
+          const type = letters.indexOf(ch.toLowerCase());
+          const sq = rank * 16 + file;
+          this.board[sq] = ch === ch.toUpperCase() ? type : -type;
+          if (type === KING) this.kings[ch === "K" ? 0 : 1] = sq;
+          file += 1;
+        }
+      }
+      this.side = side === "b" ? -1 : 1;
+      // ... castling, en passant and the counters
+    }
+  </script>
+  <ul>
+    <li><strong><code>letters.indexOf(...)</code></strong>: the string <code>" pnbrqk"</code> has a space first so that <code>p</code> is at index 1, <code>n</code> at 2 and so on, matching the piece numbers.</li>
+    <li><strong><code>this.kings</code></strong> remembers where both kings are. The engine asks "is my king in check?" constantly, and searching the board for the king each time would be wasteful.</li>
+    <li>There's also a <code>fen()</code> method that goes the other way, building the string from the board. The tests use it to check a position hasn't changed.</li>
+  </ul>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>What number is the square <code>c3</code>? (File c is 2, rank 3 is 2 counting from 0.)</p>
+      <ul>
+        <li>19</li>
+        <li data-right>34</li>
+        <li>23</li>
+      </ul>
+      <p class="why"><code>2 * 16 + 2 = 34</code>.</p>
+    </div>
+    <div class="q">
+      <p>A rook on <code>h4</code> (55) steps one file right, to 56. What does <code>56 &amp; 0x88</code> tell the engine?</p>
+      <ul>
+        <li>It's <code>a5</code>, so the rook can go there.</li>
+        <li data-right>It's not 0, so 56 is off the board.</li>
+        <li>Nothing: it needs to check the file separately.</li>
+      </ul>
+      <p class="why">56 is <code>3 * 16 + 8</code>: file 8, a padding square. Bit 8 is set, so the test is non-zero.</p>
+    </div>
+    <div class="q">
+      <p>With White to move (<code>side</code> is 1), what does <code>board[sq] * side &gt; 0</code> mean?</p>
+      <ul>
+        <li>The square is empty.</li>
+        <li>The square holds a Black piece.</li>
+        <li data-right>The square holds one of White's pieces.</li>
+      </ul>
+      <p class="why">White pieces are positive, and multiplying by 1 keeps them positive. On Black's turn, <code>side</code> is -1 and Black's negative pieces become positive instead.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="chess-moves">
+  <p>
+    On a 0x88 board, moving one square in any direction is adding a fixed
+    number. Up a rank is <code>+16</code>, right a file is <code>+1</code>,
+    and up-and-right diagonally is <code>+17</code>. Every piece's moves
+    are a list of these steps:
+  </p>
+  <script type="text/plain" data-file="js/chess/engine.js">
+    const knightSteps = [33, 31, 18, 14, -33, -31, -18, -14];
+    const kingSteps = [17, 16, 15, 1, -1, -15, -16, -17];
+    const bishopSteps = [17, 15, -17, -15];
+    const rookSteps = [16, 1, -16, -1];
+  </script>
+  <p>
+    A knight's <code>33</code> is up two ranks and right one file:
+    <code>2 * 16 + 1</code>. Its <code>14</code> is up one rank and left two
+    files: <code>16 - 2</code>. The queen has no list: it moves like a
+    bishop and a rook together.
+  </p>
+
+  <h2>Jumping pieces</h2>
+  <p>Knights and kings take one step and stop:</p>
+  <script type="text/plain" data-file="js/chess/engine.js">
+    stepMoves(sq, steps, out, capturesOnly) {
+      const b = this.board;
+      for (const step of steps) {
+        const to = sq + step;
+        if (to & 0x88) continue;
+        const t = b[to] * this.side;
+        if (t > 0 || (capturesOnly && !t)) continue;
+        out.push(encode(sq, to, 0, 0));
+      }
+    }
+  </script>
+  <ul>
+    <li><strong><code>if (to &amp; 0x88) continue;</code></strong> skips steps that land off the board. That's the whole edge check.</li>
+    <li><strong><code>t = b[to] * this.side</code></strong> is positive if the target holds one of our own pieces (we can't land there), negative for an enemy piece (a capture), and 0 for an empty square.</li>
+    <li><strong><code>capturesOnly</code></strong> is used later by the search, when it only wants captures. Ignore it for now.</li>
+    <li><strong><code>out.push(encode(...))</code></strong> adds the move to a list. The next lesson explains what <code>encode</code> makes.</li>
+  </ul>
+
+  <h2>Sliding pieces</h2>
+  <p>Bishops, rooks and queens keep going in each direction until something stops them:</p>
+  <script type="text/plain" data-file="js/chess/engine.js">
+    slideMoves(sq, steps, out, capturesOnly) {
+      const b = this.board;
+      for (const step of steps) {
+        let to = sq + step;
+        while (!(to & 0x88)) {
+          const t = b[to] * this.side;
+          if (t > 0) break;
+          if (t < 0 || !capturesOnly) out.push(encode(sq, to, 0, 0));
+          if (t < 0) break;
+          to += step;
+        }
+      }
+    }
+  </script>
+  <p>
+    Each direction is a <strong>ray</strong>. The <code>while</code> loop
+    walks along it until it leaves the board. Our own piece blocks the ray
+    before that square. An enemy piece blocks it too, but the move onto it
+    (a capture) is added first. Empty squares are added and the walk
+    carries on.
+  </p>
+
+  <h2>All the moves at once</h2>
+  <script type="text/plain" data-file="js/chess/engine.js">
+    generate(out = [], capturesOnly = false) {
+      const b = this.board;
+      const us = this.side;
+      for (let sq = 0; sq < 120; sq += 1) {
+        if (sq & 0x88) {
+          sq += 7;
+          continue;
+        }
+        const p = b[sq] * us;
+        if (p <= 0) continue;
+        if (p === PAWN) this.pawnMoves(sq, out, capturesOnly);
+        else if (p === KNIGHT) this.stepMoves(sq, knightSteps, out, capturesOnly);
+        else if (p === KING) this.stepMoves(sq, kingSteps, out, capturesOnly);
+        else {
+          if (p !== ROOK) this.slideMoves(sq, bishopSteps, out, capturesOnly);
+          if (p !== BISHOP) this.slideMoves(sq, rookSteps, out, capturesOnly);
+        }
+      }
+      if (!capturesOnly) this.castleMoves(out);
+      return out;
+    }
+  </script>
+  <ul>
+    <li><strong>Skipping the padding:</strong> when the loop reaches square 8 (the first padding square), <code>sq += 7</code> plus the loop's own <code>+1</code> jumps straight to 16, the start of the next rank. It visits only the 64 real squares.</li>
+    <li><strong>The queen falls into the last branch</strong>, and since she's neither a rook nor a bishop, both <code>if</code>s run: she gets diagonal and straight rays.</li>
+    <li><strong>Pawns and castling</strong> have their own methods, because their rules are full of exceptions. They get a lesson of their own.</li>
+  </ul>
+
+  <h2>Pseudo-legal moves</h2>
+  <p>
+    There's one rule <code>generate</code> ignores: you may never leave
+    your own king in check. Moving a piece that's shielding the king (a
+    <strong>pinned</strong> piece) is listed anyway. These are called
+    <strong>pseudo-legal</strong> moves. Checking each one properly is
+    expensive, so the engine leaves it until a move is actually played.
+    You'll see how in the make and unmake lesson.
+  </p>
+
+  <h2>Is a square attacked?</h2>
+  <p>
+    The engine often needs to know whether a square is attacked: to spot
+    check, and to stop the king castling through danger. Rather than
+    generating every enemy move, it looks <em>outwards from the square</em>
+    using the same steps:
+  </p>
+  <script type="text/plain" data-file="js/chess/engine.js">
+    // Is `sq` attacked by side `by` (1 White, -1 Black)?
+    attacked(sq, by) {
+      const b = this.board;
+      const pawnFrom = by > 0 ? [sq - 15, sq - 17] : [sq + 15, sq + 17];
+      for (const s of pawnFrom) {
+        if (!(s & 0x88) && b[s] === by * PAWN) return true;
+      }
+      for (const step of knightSteps) {
+        const s = sq + step;
+        if (!(s & 0x88) && b[s] === by * KNIGHT) return true;
+      }
+      // ... the same for the king's steps
+      if (this.slideHits(sq, bishopSteps, by, BISHOP)) return true;
+      return this.slideHits(sq, rookSteps, by, ROOK);
+    }
+  </script>
+  <p>
+    The idea: if a knight-jump away from this square there's an enemy
+    knight, that knight can jump here. Moves are symmetrical, so "where
+    could an attacker be?" uses the same steps as "where can I go?".
+    <code>slideHits</code> walks each ray from the square and looks at the
+    first piece it meets: an enemy bishop or queen on a diagonal, or an
+    enemy rook or queen on a straight line, means the square is attacked.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>What step moves a piece one rank down and one file right?</p>
+      <ul>
+        <li>17</li>
+        <li data-right>-15</li>
+        <li>-17</li>
+      </ul>
+      <p class="why">Down a rank is <code>-16</code>, right a file is <code>+1</code>: <code>-16 + 1 = -15</code>.</p>
+    </div>
+    <div class="q">
+      <p>A rook's ray meets an enemy piece. What happens?</p>
+      <ul>
+        <li>The ray stops before the enemy piece.</li>
+        <li data-right>The capture is added, then the ray stops.</li>
+        <li>The ray carries on past it.</li>
+      </ul>
+      <p class="why">You can take the first enemy piece in a line, but not jump over it. Your own pieces stop the ray one square earlier.</p>
+    </div>
+    <div class="q">
+      <p>What is a pseudo-legal move?</p>
+      <ul>
+        <li>A move that breaks the rules on purpose.</li>
+        <li data-right>A move that follows how the piece moves, but might leave its own king in check.</li>
+        <li>A move the CPU is considering.</li>
+      </ul>
+      <p class="why"><code>generate</code> lists them all quickly. The king-safety check happens when a move is played.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="chess-encoding">
+  <p>
+    A move needs at least a <em>from</em> square and a <em>to</em> square.
+    It might also be a promotion (and to which piece), or a special move
+    like castling. The obvious way to hold all that is an object:
+    <code>{ from: 12, to: 28, promo: 0, flag: 1 }</code>. The engine uses
+    a single whole number instead.
+  </p>
+  <script type="text/plain" data-file="js/chess/engine.js">
+    // A move is one integer: from | to << 7 | promo << 14 | flag << 17, where
+    // flag is 0 normal, 1 double pawn push, 2 en passant, 3 castling.
+
+    export const moveFrom = (m) => m & 127;
+    export const moveTo = (m) => (m >> 7) & 127;
+    export const movePromo = (m) => (m >> 14) & 7;
+    export const moveFlag = (m) => (m >> 17) & 3;
+    const encode = (from, to, promo, flag) =>
+      from | (to << 7) | (promo << 14) | (flag << 17);
+  </script>
+
+  <h2>Packing</h2>
+  <p>
+    Think of the number's bits as boxes in a row. A square is at most 127,
+    which fits in 7 bits. A promotion piece is at most 6, which fits in 3,
+    and a flag is at most 3, which fits in 2. So the move is laid out like
+    this, lowest bits on the right:
+  </p>
+  <script type="text/plain" data-lang="text">
+    bit:   18 17 | 16 15 14 | 13 ... 7 | 6 ... 0
+           flag  |  promo   |    to    |  from
+  </script>
+  <ul>
+    <li><strong><code>to &lt;&lt; 7</code></strong> shifts <code>to</code>'s bits seven places left, the same as multiplying by 128, so they land in boxes 7 to 13.</li>
+    <li><strong><code>|</code></strong> (bitwise OR) sets a bit if it's set in either number. Since the parts never overlap, OR-ing them together is just like adding them.</li>
+  </ul>
+
+  <h2>Unpacking</h2>
+  <ul>
+    <li><strong><code>m &gt;&gt; 7</code></strong> shifts everything seven places right, dropping <code>from</code> off the end, so <code>to</code> is now in the lowest bits.</li>
+    <li><strong><code>&amp; 127</code></strong> is a <strong>mask</strong>. 127 is seven 1 bits in a row, so AND-ing with it keeps only the lowest seven bits and throws away <code>promo</code> and <code>flag</code>.</li>
+  </ul>
+  <p>
+    Take White's first move <code>e2</code> to <code>e4</code>: from 20, to
+    52, no promotion, flag 1 (a double pawn push). That's
+    <code>20 + 52 * 128 + 1 * 131072 = 137748</code>. And
+    <code>(137748 &gt;&gt; 7) &amp; 127</code> is 52 again.
+  </p>
+
+  <h2>Why bother?</h2>
+  <ul>
+    <li><strong>Speed and memory.</strong> The search creates millions of moves. A number needs no memory allocating and nothing to tidy up afterwards, unlike millions of small objects.</li>
+    <li><strong>Comparing is easy.</strong> Two moves are the same if <code>m1 === m2</code>. With objects you'd have to compare every field. The search relies on this to remember good moves, as you'll see.</li>
+    <li><strong>They fit in typed arrays.</strong> The engine's undo history is an <code>Int32Array</code> of moves.</li>
+  </ul>
+
+  <h2>Castling rights as bits</h2>
+  <p>
+    The same idea stores four yes/no facts in one small number: can White
+    castle short (kingside), White long (queenside), Black short, Black
+    long? Each gets one bit:
+  </p>
+  <script type="text/plain" data-file="js/chess/engine.js">
+    // Castling rights: 1 White short, 2 White long, 4 Black short, 8 Black
+    // long. A move from or to one of these squares clears the matching bits.
+    const castleMask = new Int8Array(128).fill(15);
+    castleMask[0] = 13;
+    castleMask[7] = 14;
+    castleMask[4] = 12;
+    castleMask[112] = 7;
+    castleMask[119] = 11;
+    castleMask[116] = 3;
+  </script>
+  <p>
+    The rights are lost for good once the king or that rook moves (or the
+    rook is captured). Instead of a pile of <code>if</code>s, there's a
+    table with one mask per square. Most squares hold 15 (binary
+    <code>1111</code>), which keeps every right. Square 0 (<code>a1</code>,
+    White's queenside rook) holds 13 (<code>1101</code>), which is
+    everything except the "White long" bit. White's king on <code>e1</code>
+    holds 12 (<code>1100</code>), which removes both of White's rights.
+    After every move, one line updates the rights:
+  </p>
+  <script type="text/plain" data-file="js/chess/engine.js">
+    this.castle &= castleMask[from] & castleMask[to];
+  </script>
+  <p>
+    Using <code>to</code> as well as <code>from</code> handles captures: if
+    a bishop takes the rook on <code>h8</code>, Black can't castle short any
+    more either.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>What does <code>(m &gt;&gt; 14) &amp; 7</code> give you?</p>
+      <ul>
+        <li>The from square.</li>
+        <li data-right>The promotion piece.</li>
+        <li>The flag.</li>
+      </ul>
+      <p class="why">Shifting by 14 drops <code>from</code> and <code>to</code> (7 bits each). The mask 7 then keeps three bits: the promotion.</p>
+    </div>
+    <div class="q">
+      <p>Why does the mask for <code>to</code> use 127 and not 63?</p>
+      <ul>
+        <li data-right>Squares on the 0x88 board go up to 119, which needs 7 bits.</li>
+        <li>127 is faster than 63.</li>
+        <li>63 would also keep the flag.</li>
+      </ul>
+      <p class="why">63 is only six bits, enough for 0 to 63. A square like <code>h8</code> (119) needs seven.</p>
+    </div>
+    <div class="q">
+      <p>White's castling rights are 3 (both sides). White's rook moves off <code>h1</code> (square 7, mask 14). What are the rights now?</p>
+      <ul>
+        <li>3</li>
+        <li>1</li>
+        <li data-right>2</li>
+      </ul>
+      <p class="why"><code>3 &amp; 14</code> is binary <code>0011 &amp; 1110 = 0010</code>, which is 2: White can still castle long.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="chess-special">
+  <p>
+    Most of chess is knights jumping and rooks sliding. The hard part of a
+    chess engine is the exceptions, and nearly all of them belong to pawns
+    and kings. Here's how this engine handles the three famous ones:
+    promotion, castling and en passant.
+  </p>
+
+  <h2>Pawns</h2>
+  <script type="text/plain" data-file="js/chess/engine.js">
+    pawnMoves(sq, out, capturesOnly) {
+      const b = this.board;
+      const us = this.side;
+      const dir = 16 * us;
+      const lastRank = us > 0 ? 7 : 0;
+      const homeRank = us > 0 ? 1 : 6;
+      const add = (to, flag) => {
+        if (rankOf(to) === lastRank) {
+          out.push(encode(sq, to, QUEEN, 0));
+          if (capturesOnly) return;
+          out.push(encode(sq, to, ROOK, 0));
+          out.push(encode(sq, to, BISHOP, 0));
+          out.push(encode(sq, to, KNIGHT, 0));
+        } else {
+          out.push(encode(sq, to, 0, flag));
+        }
+      };
+      const one = sq + dir;
+      if (!(one & 0x88) && !b[one]) {
+        if (!capturesOnly || rankOf(one) === lastRank) add(one, 0);
+        const two = one + dir;
+        if (!capturesOnly && rankOf(sq) === homeRank && !b[two]) {
+          out.push(encode(sq, two, 0, 1));
+        }
+      }
+      for (const to of [one - 1, one + 1]) {
+        if (to & 0x88) continue;
+        if (b[to] * us < 0) add(to, 0);
+        else if (to === this.ep) out.push(encode(sq, to, 0, 2));
+      }
+    }
+  </script>
+  <ul>
+    <li><strong><code>dir = 16 * us</code></strong>: White's pawns go up (+16), Black's go down (-16). One line covers both colours.</li>
+    <li><strong>Forward moves</strong> need an empty square. Two squares forward also needs the pawn on its starting rank and the square it passes over empty (that's why it's inside the first <code>if</code>). It's marked with flag 1, a double push.</li>
+    <li><strong>Captures</strong> are diagonal: <code>one - 1</code> and <code>one + 1</code>, one file either side of the square ahead.</li>
+    <li><strong>Promotion</strong>: the little <code>add</code> helper notices when a pawn reaches the last rank and adds four moves instead of one, one for each piece it could become. Since the promotion piece is part of the move number, the four are different moves.</li>
+  </ul>
+
+  <h2>En passant</h2>
+  <p>
+    When a pawn makes a double push past an enemy pawn, that enemy pawn
+    may capture it as if it had only moved one square, but only on the
+    very next move. The engine remembers the square the pawn skipped over
+    in <code>this.ep</code> (or -1 when there isn't one). A pawn that could
+    move diagonally onto that square gets an en passant move, with flag 2.
+  </p>
+  <p>
+    There's a subtlety in the comment on <code>epCapturable</code>: the
+    engine only records the en passant square if an enemy pawn is actually
+    next to it.
+  </p>
+  <script type="text/plain" data-file="js/chess/engine.js">
+    // True when the side to move has a pawn that could take on `sq`. The
+    // en passant square is only kept (and hashed) then, so positions that
+    // differ by a useless en passant square still count as repeats.
+    epCapturable(sq) {
+      const own = this.side;
+      const from = sq - 16 * own;
+      return [from - 1, from + 1].some((s) => {
+        return !(s & 0x88) && this.board[s] === own;
+      });
+    }
+  </script>
+  <p>
+    That matters for spotting repeated positions later. Two positions that
+    look the same and allow the same moves should count as the same
+    position, whether or not a pawn has just made a pointless double push.
+  </p>
+
+  <h2>Castling</h2>
+  <script type="text/plain" data-file="js/chess/engine.js">
+    castleMoves(out) {
+      const b = this.board;
+      const us = this.side;
+      const base = us > 0 ? 0 : 112;
+      const short = us > 0 ? 1 : 4;
+      const long = us > 0 ? 2 : 8;
+      if (!(this.castle & (short | long))) return;
+      if (this.attacked(base + 4, -us)) return;
+      if (this.castle & short && !b[base + 5] && !b[base + 6] &&
+          b[base + 7] === us * ROOK && !this.attacked(base + 5, -us) &&
+          !this.attacked(base + 6, -us)) {
+        out.push(encode(base + 4, base + 6, 0, 3));
+      }
+      // ... the same for the long side, with three empty squares
+    }
+  </script>
+  <p>
+    <code>base</code> is the first square of the home rank: 0 for White,
+    112 for Black. So <code>base + 4</code> is the king's square, and
+    <code>base + 7</code> is the kingside rook's. The checks read like the
+    rule book: you still have the right, the king isn't in check, the
+    squares between are empty, the rook is really there, and the king
+    doesn't pass through or land on an attacked square. A castling move is
+    stored as the <em>king's</em> move (two squares sideways), with flag 3.
+  </p>
+
+  <h2>Why flags?</h2>
+  <p>
+    When the move is played, the engine has to do something extra for
+    these moves: remove the pawn taken en passant (it isn't on the square
+    the capturing pawn moves to), or move the rook as well as the king when
+    castling. The flag says which extra job to do, so the engine never has
+    to work out again what kind of move it was.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>How many moves does <code>pawnMoves</code> add for a pawn stepping onto the last rank?</p>
+      <ul>
+        <li>One: a queen.</li>
+        <li>Two: a queen or a knight.</li>
+        <li data-right>Four: queen, rook, bishop and knight.</li>
+      </ul>
+      <p class="why">You may promote to any of them, so all four are legal, different moves. (The capture-only search just looks at the queen.)</p>
+    </div>
+    <div class="q">
+      <p>For Black, what is <code>dir</code>?</p>
+      <ul>
+        <li>16</li>
+        <li data-right>-16</li>
+        <li>-1</li>
+      </ul>
+      <p class="why"><code>side</code> is -1 for Black, so <code>16 * -1</code> moves down the board.</p>
+    </div>
+    <div class="q">
+      <p>Why does a move carry a flag for en passant?</p>
+      <ul>
+        <li data-right>So that when it's played, the engine knows to remove a pawn from a different square to the one it moves to.</li>
+        <li>So the move can be shown in a different colour.</li>
+        <li>Because en passant moves are always bad.</li>
+      </ul>
+      <p class="why">The captured pawn sits beside the capturing pawn's new square, not on it. The flag tells <code>make</code> to clear that square too.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="chess-make">
+  <p>
+    In tic-tac-toe, minimax tried a move with <code>cells[i] = turn</code>
+    and took it back with <code>cells[i] = null</code>. Chess works the same
+    way, but undoing a chess move is harder. A capture removes a piece you
+    must put back. Castling moves two pieces. A move can cost castling
+    rights or create an en passant square. The engine solves all of this
+    with two methods: <code>make(m)</code> plays a move and
+    <code>unmake()</code> takes back the last one.
+  </p>
+
+  <h2>Remember what you overwrite</h2>
+  <p>
+    The trick is to save, before changing anything, every fact the move is
+    about to destroy. The engine keeps these in a set of typed arrays that
+    work as one <strong>stack</strong>: entry <code>n</code> in each array
+    belongs to the <code>n</code>th move played.
+  </p>
+  <script type="text/plain" data-file="js/chess/engine.js">
+    const stackSize = 4096;
+
+    // In the constructor:
+    this.uMove = new Int32Array(stackSize);
+    this.uCap = new Int8Array(stackSize);
+    this.uCastle = new Int8Array(stackSize);
+    this.uEp = new Int16Array(stackSize);
+    this.uHalf = new Int16Array(stackSize);
+    this.uH1 = new Int32Array(stackSize);
+    this.uH2 = new Int32Array(stackSize);
+  </script>
+  <p>
+    <code>u</code> is for undo: the move itself, the piece it captured,
+    the castling rights, the en passant square, the fifty-move counter and
+    the position's fingerprint (two numbers, explained two lessons on).
+    Here's the start of <code>make</code>:
+  </p>
+  <script type="text/plain" data-file="js/chess/engine.js">
+    // Plays a pseudo-legal move. Returns false (with the move already taken
+    // back) when it leaves the mover's king in check.
+    make(m) {
+      const b = this.board;
+      const from = moveFrom(m);
+      const to = moveTo(m);
+      const flag = moveFlag(m);
+      const promo = movePromo(m);
+      const piece = b[from];
+      const us = this.side;
+      const n = this.ply;
+      this.uMove[n] = m;
+      this.uCap[n] = b[to];
+      this.uCastle[n] = this.castle;
+      this.uEp[n] = this.ep;
+      this.uHalf[n] = this.half;
+      this.uH1[n] = this.h1;
+      this.uH2[n] = this.h2;
+      this.ply = n + 1;
+
+      const placed = promo ? promo * us : piece;
+      b[to] = placed;
+      b[from] = 0;
+      if (flag === 2) {
+        const victim = to - 16 * us;
+        b[victim] = 0;
+      } else if (flag === 3) {
+        const rookFrom = to > from ? to + 1 : to - 2;
+        const rookTo = to > from ? to - 1 : to + 1;
+        b[rookTo] = b[rookFrom];
+        b[rookFrom] = 0;
+      }
+      if (piece * us === KING) this.kings[us > 0 ? 0 : 1] = to;
+      // ... castling rights, en passant, counters, fingerprint ...
+      this.side = -us;
+  </script>
+  <ul>
+    <li><strong><code>this.ply</code></strong> counts how many moves deep we are, and is the index into the undo stack.</li>
+    <li><strong>The flags pay off here:</strong> flag 2 clears the pawn taken en passant, and flag 3 moves the rook too. <code>to &gt; from</code> tells short castling (king moves right) from long.</li>
+    <li><strong>Why typed arrays and not an array of objects?</strong> The search calls <code>make</code> millions of times. Writing into arrays made once, in the constructor, creates no new objects for the browser to tidy up.</li>
+  </ul>
+
+  <h2>Taking it back</h2>
+  <script type="text/plain" data-file="js/chess/engine.js">
+    unmake() {
+      const n = this.ply - 1;
+      this.ply = n;
+      this.keys.pop();
+      const m = this.uMove[n];
+      const b = this.board;
+      const from = moveFrom(m);
+      const to = moveTo(m);
+      const flag = moveFlag(m);
+      const us = -this.side;
+      this.side = us;
+      b[from] = movePromo(m) ? PAWN * us : b[to];
+      b[to] = this.uCap[n];
+      if (flag === 2) b[to - 16 * us] = -PAWN * us;
+      else if (flag === 3) {
+        // ... move the rook back
+      }
+      if (b[from] * us === KING) this.kings[us > 0 ? 0 : 1] = from;
+      this.castle = this.uCastle[n];
+      this.ep = this.uEp[n];
+      this.half = this.uHalf[n];
+      this.h1 = this.uH1[n];
+      this.h2 = this.uH2[n];
+      if (us < 0) this.full -= 1;
+    }
+  </script>
+  <p>
+    Everything runs in reverse. The piece goes home (as a pawn again if it
+    had promoted), the captured piece reappears from <code>uCap</code>, and
+    the facts that are hard to work out backwards (castling rights, the en
+    passant square) are simply copied back from the stack.
+  </p>
+
+  <h2>Legal at last</h2>
+  <p>
+    Remember that <code>generate</code> lists pseudo-legal moves, which
+    might leave the king in check. <code>make</code> ends with the check
+    that catches them:
+  </p>
+  <script type="text/plain" data-file="js/chess/engine.js">
+      if (this.attacked(this.kings[us > 0 ? 0 : 1], -us)) {
+        this.unmake();
+        return false;
+      }
+      return true;
+    }
+
+    legalMoves() {
+      return this.generate().filter((m) => {
+        if (!this.make(m)) return false;
+        this.unmake();
+        return true;
+      });
+    }
+  </script>
+  <p>
+    After the move, is the mover's king attacked? If so, the move was
+    illegal: <code>make</code> takes it back at once and returns
+    <code>false</code>. Checking <em>after</em> playing the move is much
+    simpler than working out pins beforehand, and it catches every case:
+    pinned pieces, a king walking into check, and an en passant capture
+    that uncovers an attack along the rank. <code>legalMoves</code> then
+    just tries every pseudo-legal move and keeps the ones that
+    <code>make</code> accepts, undoing each one.
+  </p>
+
+  <h2>How do you know it's right?</h2>
+  <p>
+    Chess rules have many corners, and a bug in one might only show up
+    once in a thousand games. Chess programmers test move generators with
+    <strong>perft</strong> (performance test): count every possible
+    sequence of moves to a given depth and compare with numbers everyone
+    agrees on.
+  </p>
+  <script type="text/plain" data-file="js/chess/engine.js">
+    // Counts leaf nodes to `depth`: the standard move generator check.
+    export function perft(pos, depth) {
+      if (depth === 0) return 1;
+      const moves = pos.generate();
+      let total = 0;
+      for (const m of moves) {
+        if (!pos.make(m)) continue;
+        total += depth === 1 ? 1 : perft(pos, depth - 1);
+        pos.unmake();
+      }
+      return total;
+    }
+  </script>
+  <script type="text/plain" data-file="js/chess/engine.test.mjs">
+    test("perft from the start position", () => {
+      const pos = new Position();
+      assert.equal(perft(pos, 1), 20);
+      assert.equal(perft(pos, 2), 400);
+      assert.equal(perft(pos, 3), 8902);
+      assert.equal(perft(pos, 4), 197281);
+    });
+  </script>
+  <p>
+    From the start there are 20 first moves, 400 ways to play one move
+    each, and 197,281 ways to play two moves each. If a single castling or
+    en passant rule were wrong, one of these totals would be off. The test
+    file also runs perft on famous tricky positions (one is called
+    "Kiwipete") packed with pins, promotions and castling, and checks that
+    <code>make</code> then <code>unmake</code> on every move gives back
+    exactly the same FEN. These tests run in Node with
+    <code>node --test js/chess/</code>, which is only possible because the
+    engine never touches the DOM.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Why does <code>make</code> save the castling rights before changing them?</p>
+      <ul>
+        <li>To show them on the screen.</li>
+        <li data-right>Because <code>unmake</code> can't work out the old rights from the new ones, so it copies them back.</li>
+        <li>Because castling rights never change.</li>
+      </ul>
+      <p class="why">Once a right is lost you can't tell from the board whether it existed before. Saving it makes undoing it a simple copy.</p>
+    </div>
+    <div class="q">
+      <p>What does <code>make(m)</code> return for a move that leaves the mover's king in check?</p>
+      <ul>
+        <li><code>true</code>, and the move stays on the board.</li>
+        <li data-right><code>false</code>, and the move has already been taken back.</li>
+        <li>It throws an error.</li>
+      </ul>
+      <p class="why">It plays the move, sees the king is attacked, calls <code>unmake()</code> and returns <code>false</code>, so the caller can skip it.</p>
+    </div>
+    <div class="q">
+      <p>What does perft count?</p>
+      <ul>
+        <li>How fast the engine plays.</li>
+        <li data-right>How many different move sequences there are to a given depth.</li>
+        <li>How many pieces are on the board.</li>
+      </ul>
+      <p class="why">Those counts are known for famous positions. If the engine's count matches, its move rules are almost certainly right.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="chess-status">
+  <p>
+    After every move the game asks: is it over? <code>status()</code>
+    answers, for the side about to move.
+  </p>
+  <script type="text/plain" data-file="js/chess/engine.js">
+    // How the game stands for the side to move.
+    //   { over: false } or { over: true, result: "1-0" | "0-1" | "1/2-1/2",
+    //   reason: "checkmate" | "stalemate" | "repetition" | "fifty" |
+    //   "material" }
+    status() {
+      const moves = this.legalMoves();
+      if (!moves.length) {
+        if (this.inCheck()) {
+          return {
+            over: true,
+            reason: "checkmate",
+            result: this.side > 0 ? "0-1" : "1-0",
+          };
+        }
+        return { over: true, reason: "stalemate", result: "1/2-1/2" };
+      }
+      const draw = (reason) => ({ over: true, reason, result: "1/2-1/2" });
+      if (this.insufficientMaterial()) return draw("material");
+      if (this.half >= 100) return draw("fifty");
+      if (this.repeats() >= 3) return draw("repetition");
+      return { over: false };
+    }
+  </script>
+
+  <h2>Mate and stalemate</h2>
+  <p>
+    Both mean "no legal moves". The difference is check: no moves while in
+    check is <strong>checkmate</strong> (the side to move loses), and no
+    moves while <em>not</em> in check is <strong>stalemate</strong>, which
+    is a draw. Results use chess notation: <code>"1-0"</code> is a White
+    win, <code>"0-1"</code> a Black win and <code>"1/2-1/2"</code> a draw.
+    <code>inCheck()</code> is a one-liner on top of <code>attacked</code>:
+    is my king's square attacked by the other side?
+  </p>
+
+  <h2>The fifty-move rule</h2>
+  <p>
+    If fifty moves each (100 plies) go by without a capture or a pawn move,
+    the game is a draw. <code>this.half</code> counts those plies.
+    <code>make</code> resets it to 0 after a capture or pawn move and adds
+    one otherwise:
+  </p>
+  <script type="text/plain" data-file="js/chess/engine.js">
+    this.half = piece * us === PAWN || this.uCap[n] || flag === 2
+      ? 0
+      : this.half + 1;
+  </script>
+  <p>
+    A <strong>ply</strong> is one move by one side. Chess players say
+    "move" for a White move and its Black reply together, so engines use
+    "ply" to avoid confusion. You'll meet it again when the opponents'
+    strength is measured in plies.
+  </p>
+
+  <h2>Not enough to mate</h2>
+  <script type="text/plain" data-file="js/chess/engine.js">
+    insufficientMaterial() {
+      const minors = [];
+      for (let sq = 0; sq < 120; sq += 1) {
+        if (sq & 0x88) {
+          sq += 7;
+          continue;
+        }
+        const t = Math.abs(this.board[sq]);
+        if (!t || t === KING) continue;
+        if (t !== KNIGHT && t !== BISHOP) return false;
+        minors.push({ colour: (rankOf(sq) + fileOf(sq)) & 1, sq, t });
+      }
+      if (minors.length <= 1) return true;
+      // Only bishops, all on one square colour: nobody can ever mate.
+      return minors.every((m) => m.t === BISHOP) &&
+        minors.every((m) => m.colour === minors[0].colour);
+    }
+  </script>
+  <p>
+    Any pawn, rook or queen means mate is still possible, so the function
+    returns <code>false</code> the moment it finds one. Otherwise only
+    knights and bishops are left. A king with one of them can't force
+    mate, nor can any number of bishops all on the same colour of square.
+    <code>(rank + file) &amp; 1</code> is a neat test for square colour:
+    on a chessboard, the colour flips every time you move one square in
+    any straight direction, so it depends only on whether
+    <code>rank + file</code> is odd or even.
+  </p>
+
+  <h2>Three times the same</h2>
+  <p>
+    The last draw rule says a game is drawn when the same position comes up
+    three times. To check that, the engine needs a quick way to tell
+    whether two positions are the same. Comparing 64 squares and the
+    castling rights for every earlier position would be slow, so the
+    engine gives every position a <strong>fingerprint</strong>, which is
+    the subject of the next lesson. <code>repeats()</code> counts matching
+    fingerprints:
+  </p>
+  <script type="text/plain" data-file="js/chess/engine.js">
+    // How many times the current position has stood with this side to move
+    // since the last capture or pawn move (this time included).
+    repeats() {
+      const keys = this.keys;
+      const now = keys.length - 1;
+      const stop = Math.max(0, now - this.half);
+      let count = 1;
+      for (let i = now - 2; i >= stop; i -= 2) {
+        if (keys[i] === keys[now]) count += 1;
+      }
+      return count;
+    }
+  </script>
+  <ul>
+    <li><strong><code>this.keys</code></strong> holds the fingerprint after every move played. <code>make</code> pushes one and <code>unmake</code> pops it.</li>
+    <li><strong><code>i -= 2</code></strong>: the same position with the same side to move can only come up every second ply, so it skips the other side's turns.</li>
+    <li><strong><code>stop</code></strong>: a capture or pawn move can never be undone, so no position before the last one can come back. The search only goes back <code>this.half</code> plies.</li>
+  </ul>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Black has no legal moves and isn't in check. What does <code>status()</code> return?</p>
+      <ul>
+        <li>A win for White.</li>
+        <li data-right>A draw by stalemate.</li>
+        <li><code>{ over: false }</code>.</li>
+      </ul>
+      <p class="why">No moves without check is stalemate, a draw.</p>
+    </div>
+    <div class="q">
+      <p>What is <code>(rank + file) &amp; 1</code> for?</p>
+      <ul>
+        <li>Finding out whose piece is on a square.</li>
+        <li data-right>Finding out whether a square is light or dark.</li>
+        <li>Checking the square is on the board.</li>
+      </ul>
+      <p class="why"><code>&amp; 1</code> keeps the lowest bit, which says whether a number is odd or even. Squares where <code>rank + file</code> is even share a colour.</p>
+    </div>
+    <div class="q">
+      <p>Why does <code>repeats()</code> step back two at a time?</p>
+      <ul>
+        <li>To run twice as fast with the same answer.</li>
+        <li data-right>A repeat needs the same side to move, which happens every second ply.</li>
+        <li>Because every other key is empty.</li>
+      </ul>
+      <p class="why">Positions with different sides to move are different positions, so only every other key can match.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="chess-zobrist">
+  <p>
+    A fingerprint for a position should be a single number that is the
+    same for identical positions and (almost always) different for
+    different ones. It also has to be quick to update, because it changes
+    on every move. The standard answer was invented by Albert Zobrist in
+    1970, and it's called <strong>Zobrist hashing</strong>.
+  </p>
+
+  <h2>A random number for every fact</h2>
+  <p>
+    Give every possible "piece on a square" a random number: one for a
+    White knight on <code>c3</code>, another for a Black queen on
+    <code>d8</code>, and so on. Also give random numbers to "Black to
+    move", each set of castling rights and each en passant file. A
+    position's fingerprint is all the numbers for the facts that are true
+    in it, combined with <strong>XOR</strong>.
+  </p>
+  <script type="text/plain" data-file="js/chess/engine.js">
+    // Zobrist keys from a fixed seed, so a position hashes the same in every
+    // thread. Two 32-bit lanes make a 52-bit key.
+    const zobrist = (() => {
+      let seed = 0x2545f491;
+      const next = () => {
+        seed ^= seed << 13;
+        seed ^= seed >>> 17;
+        seed ^= seed << 5;
+        return seed | 0;
+      };
+      const table = (size) => {
+        const a = new Int32Array(size);
+        for (let i = 0; i < size; i += 1) a[i] = next();
+        return a;
+      };
+      return {
+        castle1: table(16),
+        castle2: table(16),
+        ep1: table(8),
+        ep2: table(8),
+        piece1: table(12 * 128),
+        piece2: table(12 * 128),
+        side1: next(),
+        side2: next(),
+      };
+    })();
+  </script>
+
+  <h2>Home-made random numbers</h2>
+  <p>
+    Why not <code>Math.random()</code>? Because every copy of the engine
+    must use the <em>same</em> numbers. The page and the background worker
+    each load <code>engine.js</code> separately, and a position must have
+    the same fingerprint in both. <code>next()</code> is an
+    <strong>xorshift</strong> generator: shift the bits, XOR them in, three
+    times. It looks random, but it always produces the same sequence from
+    the same <strong>seed</strong> (<code>0x2545f491</code>). The
+    <code>(() =&gt; { ... })()</code> around it runs once when the module
+    loads and keeps <code>seed</code> private.
+  </p>
+
+  <h2>Why XOR?</h2>
+  <p>
+    XOR (<code>^</code>) has a magic property: doing it twice with the same
+    number undoes it. <code>(h ^ k) ^ k === h</code>. So the fingerprint
+    never needs recalculating from scratch. When a knight moves from
+    <code>g1</code> to <code>f3</code>, XOR out "knight on g1" and XOR in
+    "knight on f3". That's what <code>toggle</code> does:
+  </p>
+  <script type="text/plain" data-file="js/chess/engine.js">
+    const pieceIndex = (p) => (p > 0 ? p - 1 : 5 - p) * 128;
+
+    toggle(p, sq) {
+      const i = pieceIndex(p) + sq;
+      this.h1 ^= zobrist.piece1[i];
+      this.h2 ^= zobrist.piece2[i];
+    }
+
+    // In make():
+    if (b[to]) this.toggle(b[to], to);
+    this.toggle(piece, from);
+    const placed = promo ? promo * us : piece;
+    this.toggle(placed, to);
+  </script>
+  <p>
+    A capture XORs out the victim; the moving piece is XORed out of its
+    old square and in on its new one. Two or three XORs per move, however
+    many pieces are on the board. <code>pieceIndex</code> gives each of the
+    12 kinds of piece (6 types in 2 colours) its own block of 128 numbers,
+    one per 0x88 square. And <code>unmake</code> doesn't even need to XOR
+    backwards: it copies the old fingerprint back from the undo stack.
+  </p>
+
+  <h2>Two lanes</h2>
+  <p>
+    JavaScript's bitwise operators only work on 32-bit whole numbers. With
+    32 bits, two different positions share a fingerprint about once in four
+    billion, and a long search looks at enough positions that it could
+    happen. So the engine keeps <em>two</em> 32-bit fingerprints,
+    <code>h1</code> and <code>h2</code>, made from two separate tables, and
+    joins them:
+  </p>
+  <script type="text/plain" data-file="js/chess/engine.js">
+    key() {
+      return (this.h1 >>> 0) * 1048576 + (this.h2 & 0xfffff);
+    }
+  </script>
+  <p>
+    <code>h1 &gt;&gt;&gt; 0</code> turns <code>h1</code> into a positive
+    number (0 to about 4.3 billion). Multiplying by 1,048,576 (2 to the
+    power 20) makes room for 20 bits of <code>h2</code>. The result is a
+    52-bit number. Why 52? JavaScript numbers are stored in a format that
+    can hold every whole number exactly up to 2 to the power 53, so 52
+    bits fit safely in an ordinary number, and keys can be compared with
+    <code>===</code>.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Why doesn't the engine use <code>Math.random()</code> for its Zobrist numbers?</p>
+      <ul>
+        <li><code>Math.random()</code> is too slow.</li>
+        <li data-right>Every copy of the engine (page and worker) must produce the same numbers, so it uses a seeded generator.</li>
+        <li><code>Math.random()</code> can't make whole numbers.</li>
+      </ul>
+      <p class="why">A seeded generator gives the same sequence every time, so the same position always gets the same fingerprint.</p>
+    </div>
+    <div class="q">
+      <p>What is <code>(h ^ k) ^ k</code>?</p>
+      <ul>
+        <li data-right><code>h</code></li>
+        <li><code>k</code></li>
+        <li><code>0</code></li>
+      </ul>
+      <p class="why">XOR with the same number twice cancels out. That's how a piece is added to and removed from the fingerprint with the same operation.</p>
+    </div>
+    <div class="q">
+      <p>Why combine two 32-bit fingerprints into a 52-bit key?</p>
+      <ul>
+        <li>So it can be shown on the screen.</li>
+        <li data-right>To make it far less likely that two different positions share a key, while still fitting exactly in a JavaScript number.</li>
+        <li>Because positions have 52 squares.</li>
+      </ul>
+      <p class="why">More bits means fewer accidental matches. 52 bits is within the range JavaScript numbers store exactly.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="chess-eval">
+  <p>
+    Tic-tac-toe's minimax could play every game to the end, so it only
+    ever had to score finished games: win, lose or draw. A chess search
+    has to stop after a few moves, with the game still going, and say how
+    good that position looks. That's the job of an
+    <strong>evaluation function</strong>, and its answer is in
+    <strong>centipawns</strong>: hundredths of a pawn.
+  </p>
+
+  <h2>Material</h2>
+  <script type="text/plain" data-file="js/chess/search.js">
+    const value = [0, 100, 320, 330, 500, 900, 0];
+  </script>
+  <p>
+    Indexed by piece type: a pawn is worth 100, a knight 320, a bishop 330,
+    a rook 500 and a queen 900. The king is 0, since it can never be
+    captured. Add up White's pieces, take away Black's, and you already have
+    a sensible first guess at who is winning. (The bishop is worth slightly
+    more than the knight because it usually is, a little.)
+  </p>
+
+  <h2>Piece-square tables</h2>
+  <p>
+    Material alone can't tell a knight in the centre from one stuck in a
+    corner. So each piece type has a <strong>piece-square table</strong>:
+    64 bonuses or penalties, one per square. Here's the knight's, laid out
+    as a board (from White's side, rank 8 at the top):
+  </p>
+  <script type="text/plain" data-file="js/chess/search.js">
+    [-50, -40, -30, -30, -30, -30, -40, -50,
+     -40, -20,   0,   0,   0,   0, -20, -40,
+     -30,   0,  10,  15,  15,  10,   0, -30,
+     -30,   5,  15,  20,  20,  15,   5, -30,
+     -30,   0,  15,  20,  20,  15,   0, -30,
+     -30,   5,  10,  15,  15,  10,   5, -30,
+     -40, -20,   0,   5,   5,   0, -20, -40,
+     -50, -40, -30, -30, -30, -30, -40, -50]
+  </script>
+  <p>
+    A knight in a corner loses 50 centipawns, and one in the centre gains
+    20. "Knights on the rim are dim," as chess coaches say. The pawn's
+    table rewards pushing forward, and the king's rewards hiding behind its
+    pawns. One table serves both colours: <code>tableIndex</code> reads it
+    upside down for Black.
+  </p>
+  <script type="text/plain" data-file="js/chess/search.js">
+    const tableIndex = (sq, white) => {
+      return (white ? 7 - rankOf(sq) : rankOf(sq)) * 8 + fileOf(sq);
+    };
+  </script>
+
+  <h2>The evaluation</h2>
+  <script type="text/plain" data-file="js/chess/search.js">
+    // Score from the side to move's view, in centipawns.
+    export function evaluate(pos, plain = false) {
+      const b = pos.board;
+      let score = 0;
+      // ...
+      for (let sq = 0; sq < 120; sq += 1) {
+        if (sq & 0x88) {
+          sq += 7;
+          continue;
+        }
+        const p = b[sq];
+        if (!p) continue;
+        const t = Math.abs(p);
+        if (t === KING) continue;
+        const white = p > 0;
+        const s = value[t] + (plain ? 0 : pst[t][tableIndex(sq, white)]);
+        score += white ? s : -s;
+        // ... count the big pieces, to spot the endgame
+      }
+      if (plain) return score * pos.side;
+      // ... the kings
+      return score * pos.side;
+    }
+  </script>
+  <p>
+    The score is built from White's point of view (positive is good for
+    White) and then multiplied by <code>pos.side</code>. So the function
+    always answers "how good is this for <em>the side to move</em>?". That
+    sounds like a small detail, but it's what makes the search in the next
+    lesson so short.
+  </p>
+
+  <h2>Kings change jobs in the endgame</h2>
+  <p>
+    In the middle of the game the king should hide. Once most pieces are
+    gone it becomes a fighter and wants the centre. So the king has two
+    tables, and <code>evaluate</code> picks one:
+  </p>
+  <script type="text/plain" data-file="js/chess/search.js">
+    const endgame = !queens || (whiteHeavy <= 1300 && blackHeavy <= 1300);
+    const [wk, bk] = pos.kings;
+    const table = endgame ? kingEnd : pst[KING];
+    score += table[tableIndex(wk, true)] - table[tableIndex(bk, false)];
+    // In the endgame the side ahead pushes the lone king to the edge and
+    // walks its own king closer, so a won ending gets finished.
+    if (endgame && Math.abs(score) > 250) {
+      const loser = score > 0 ? bk : wk;
+      const near = 14 - (Math.abs(fileOf(wk) - fileOf(bk)) +
+        Math.abs(rankOf(wk) - rankOf(bk)));
+      const push = edgeDistance(loser) * 10 + near * 4;
+      score += score > 0 ? push : -push;
+    }
+  </script>
+  <p>
+    That last part fixes a classic weakness. With a king and rook against
+    a lone king, mate might be 15 moves away, far beyond what the search
+    can see. Without help, every position looks equally "+5 pawns" and the
+    engine shuffles aimlessly. The bonus for driving the losing king
+    towards the edge (<code>edgeDistance</code>) and bringing the kings
+    together (<code>near</code>) gives the search something to aim for,
+    step by step, until mate comes within sight.
+  </p>
+  <p>
+    The <code>plain</code> option skips the tables and counts material
+    only. It's one of the knobs for making weaker opponents, as you'll see.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>White has an extra knight on a central square worth +20 in its table. Roughly what does that add for White?</p>
+      <ul>
+        <li>20</li>
+        <li>320</li>
+        <li data-right>340</li>
+      </ul>
+      <p class="why">Material (320) plus the square's bonus (20).</p>
+    </div>
+    <div class="q">
+      <p><code>evaluate</code> works out +150 for White, and it's Black's turn. What does it return?</p>
+      <ul>
+        <li>150</li>
+        <li data-right>-150</li>
+        <li>0</li>
+      </ul>
+      <p class="why">The score is multiplied by <code>pos.side</code>, which is -1 for Black. It always answers for the side to move.</p>
+    </div>
+    <div class="q">
+      <p>Why does the engine reward pushing the losing king to the edge?</p>
+      <ul>
+        <li>Because the edge squares are worth more material.</li>
+        <li data-right>Mate is often too far ahead to see, so this gives the search a step-by-step goal that leads towards it.</li>
+        <li>To make the game end in a draw.</li>
+      </ul>
+      <p class="why">A lone king can only be mated on the edge. Rewarding progress towards that turns a far-off goal into many small, visible ones.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="chess-search">
+  <p>
+    The search is minimax, as in tic-tac-toe, with three upgrades: it
+    stops at a set depth and calls <code>evaluate</code>, it's written as
+    <strong>negamax</strong>, and it uses <strong>alpha-beta
+    pruning</strong> to skip moves that can't matter.
+  </p>
+
+  <h2>Negamax</h2>
+  <p>
+    Tic-tac-toe's minimax had two cases: the CPU takes the
+    <code>max</code>, the human takes the <code>min</code>. But a position
+    that scores +3 for one player scores -3 for the other. So if every
+    score is "for the side to move" (which is how <code>evaluate</code>
+    answers), each side just takes the <em>maximum of the negated</em>
+    scores of its moves. One rule for both players:
+  </p>
+  <script type="text/plain" data-file="js/chess/search.js">
+    negamax(depth, alpha, beta, ply) {
+      this.tick();
+      const pos = this.pos;
+      if (pos.half >= 100 || pos.repeats() >= 2) return 0;
+      if (depth <= 0) {
+        // A leaf that is checkmate scores as mate, so even one ply sees it.
+        if (pos.inCheck() && !pos.legalMoves().length) return -mate + ply;
+        return this.quiescence ? this.quiesce(alpha, beta, ply, 0) : evaluate(pos, this.plain);
+      }
+      let best = -mate;
+      let legal = 0;
+      for (const m of this.order(pos.generate(), ply)) {
+        if (!pos.make(m)) continue;
+        legal += 1;
+        const score = -this.negamax(depth - 1, -beta, -alpha, ply + 1);
+        pos.unmake();
+        if (score > best) best = score;
+        if (score > alpha) alpha = score;
+        if (alpha >= beta) {
+          if (!victimValue(pos, m)) this.remember(m, ply);
+          break;
+        }
+      }
+      if (!legal) return pos.inCheck() ? -mate + ply : 0;
+      return best;
+    }
+  </script>
+  <ul>
+    <li><strong><code>-this.negamax(...)</code></strong>: my score for a move is minus my opponent's best score afterwards.</li>
+    <li><strong><code>if (!pos.make(m)) continue;</code></strong>: <code>generate</code> gave pseudo-legal moves, and <code>make</code> rejects the illegal ones. No need for <code>legalMoves()</code> (which would make every move twice).</li>
+    <li><strong>No legal moves</strong> at the end means mate (if in check) or stalemate (a draw, 0).</li>
+    <li><strong><code>-mate + ply</code></strong> is tic-tac-toe's <code>10 - depth</code> idea: being mated sooner is worse, so the engine goes for the quickest mate and puts off being mated as long as it can.</li>
+    <li><strong><code>pos.repeats() &gt;= 2</code></strong> scores a repeated position as a draw straight away. Waiting for the third time wastes search on positions that are going round in circles.</li>
+  </ul>
+
+  <h2>Alpha-beta pruning</h2>
+  <p>
+    Imagine you're choosing between two moves. You've checked the first
+    and it wins a pawn. Now you look at the second, and the first reply
+    you think of shows that your opponent can win your queen. You don't
+    need to look at their other replies: you already know the second move
+    is worse than the first, and that's all you needed to know.
+  </p>
+  <p>
+    That's alpha-beta. It passes two numbers down the search:
+  </p>
+  <ul>
+    <li><strong><code>alpha</code></strong>: the best score the side to move is already sure of somewhere else.</li>
+    <li><strong><code>beta</code></strong>: the best the <em>opponent</em> is already sure of. If this position scores <code>beta</code> or more, the opponent will never let the game get here.</li>
+  </ul>
+  <p>
+    As soon as <code>alpha &gt;= beta</code>, the rest of the moves can be
+    skipped: that's the <code>break</code>, called a
+    <strong>cut-off</strong>. When the search moves down a level, the
+    window flips round and changes sign (<code>-beta, -alpha</code>),
+    because the other side is now to move. The answer is exactly the same
+    as plain negamax would give. Alpha-beta just gets there visiting far
+    fewer positions.
+  </p>
+
+  <h2>Good moves first</h2>
+  <p>
+    Alpha-beta saves the most when the best move is tried first, because
+    that sets a high <code>alpha</code> that cuts off the rest quickly. So
+    moves are sorted before they're searched:
+  </p>
+  <script type="text/plain" data-file="js/chess/search.js">
+    order(moves, ply) {
+      const pos = this.pos;
+      const killers = this.killers[ply] ?? [];
+      const score = (m) => {
+        const victim = victimValue(pos, m);
+        if (victim) {
+          return 10000 + victim * 10 - Math.abs(pos.board[m & 127]);
+        }
+        return killers.includes(m) ? 5000 : 0;
+      };
+      const scored = moves.map((m) => [score(m), m]);
+      scored.sort((a, c) => c[0] - a[0]);
+      return scored.map((pair) => pair[1]);
+    }
+  </script>
+  <ul>
+    <li><strong>Captures first</strong>, biggest victim first and, among those, cheapest attacker first. Pawn takes queen is tried before queen takes pawn. Chess programmers call this MVV-LVA: Most Valuable Victim, Least Valuable Attacker.</li>
+    <li><strong>Killer moves next.</strong> A quiet move that caused a cut-off at this depth in another branch will often do it again. <code>remember</code> keeps the last two per ply. This is where moves being plain numbers helps: <code>killers.includes(m)</code> works because two identical moves are the same number.</li>
+  </ul>
+
+  <h2>Quiescence: don't stop mid-fight</h2>
+  <p>
+    A search that stops at a fixed depth has a blind spot. If the last move
+    it looks at is "queen takes pawn", it scores the position a pawn up,
+    and never sees that the queen gets taken back next move. This is called
+    the <strong>horizon effect</strong>. The cure is to keep searching, but
+    only captures, until things calm down:
+  </p>
+  <script type="text/plain" data-file="js/chess/search.js">
+    quiesce(alpha, beta, ply, qdepth) {
+      this.tick();
+      const pos = this.pos;
+      const standPat = evaluate(pos, this.plain);
+      if (standPat >= beta) return standPat;
+      if (standPat > alpha) alpha = standPat;
+      if (qdepth >= this.qdepth) return alpha;
+      for (const m of this.order(pos.generate([], true), ply)) {
+        if (!pos.make(m)) continue;
+        const score = -this.quiesce(-beta, -alpha, ply + 1, qdepth + 1);
+        pos.unmake();
+        if (score >= beta) return score;
+        if (score > alpha) alpha = score;
+      }
+      return alpha;
+    }
+  </script>
+  <p>
+    <strong>Stand pat</strong> is a poker phrase for "I'll keep what I
+    have". You don't have to capture, so the current evaluation is a
+    floor: the side to move only captures if that does better. Here's
+    where <code>generate([], true)</code>, the <code>capturesOnly</code>
+    option from earlier, gets used. Interestingly, the tuned opponents
+    turn quiescence <em>off</em> for tier 3: with it, the home-made engine
+    played too well for its tier.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Why can negamax use one rule for both players?</p>
+      <ul>
+        <li>Because both players are the CPU.</li>
+        <li data-right>Scores are always for the side to move, so a position good for one side is the negative for the other.</li>
+        <li>Because chess is symmetrical.</li>
+      </ul>
+      <p class="why">My score for a move is minus my opponent's best score after it. Both sides then simply maximise.</p>
+    </div>
+    <div class="q">
+      <p>Does alpha-beta change which move the engine picks?</p>
+      <ul>
+        <li>Yes, it picks riskier moves.</li>
+        <li data-right>No. It finds the same answer as plain negamax, visiting fewer positions.</li>
+        <li>Yes, it only looks at captures.</li>
+      </ul>
+      <p class="why">It only skips moves that provably can't change the result.</p>
+    </div>
+    <div class="q">
+      <p>What problem does the quiescence search solve?</p>
+      <ul>
+        <li>The engine running out of time.</li>
+        <li data-right>Stopping in the middle of a capture sequence and misjudging the position.</li>
+        <li>Repeated positions.</li>
+      </ul>
+      <p class="why">It keeps searching captures past the last ply, so a position is only judged once the exchanges have settled.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="chess-clock">
+  <p>
+    How deep should the engine search? It depends: a quiet position with
+    20 moves each is quick, and a wild one with 45 moves each takes many
+    times longer. A fixed depth would sometimes answer instantly and
+    sometimes keep you waiting for a minute. So the engine searches against
+    the clock, using a technique called <strong>iterative
+    deepening</strong>.
+  </p>
+
+  <h2>One ply, then two, then three...</h2>
+  <script type="text/plain" data-file="js/chess/search.js">
+    const search = new Search(pos, settings);
+    let scored = null;
+    let reached = 0;
+    let order = moves;
+    for (let d = 1; d <= depth; d += 1) {
+      try {
+        scored = search.root(order, d, margin);
+        reached = d;
+      } catch (error) {
+        if (error !== stop) throw error;
+        break;
+      }
+      // Best first next time round, so cut-offs come early.
+      order = [...scored].sort((a, c) => c.score - a.score).map((s) => s.move);
+      const top = Math.max(...scored.map((s) => s.score));
+      if (top > nearMate) break;
+    }
+  </script>
+  <p>
+    Search 1 ply deep. Then search again, 2 plies deep. Then 3. When time
+    runs out, play the best move from the deepest search that
+    <em>finished</em>. It sounds wasteful to search the shallow depths
+    again and again, but each depth takes several times longer than the one
+    before, so the shallow ones are a small fraction of the total. And they
+    pay for themselves: each search sorts the moves best first for the
+    next one, which makes alpha-beta cut much more.
+  </p>
+  <p>
+    If any move already leads to a forced mate (<code>top &gt;
+    nearMate</code>), there's no point looking deeper.
+  </p>
+
+  <h2>Stopping from deep inside</h2>
+  <p>
+    The search can be ten function calls deep when time runs out. Returning
+    a special value from every level would clutter all of them. Instead,
+    the engine <strong>throws</strong>:
+  </p>
+  <script type="text/plain" data-file="js/chess/search.js">
+    const stop = new Error("stop");
+    const now = () => globalThis.performance?.now() ?? Date.now();
+
+    // In the Search constructor:
+    this.deadline = now() + (settings.timeMs ?? 2000);
+
+    tick() {
+      this.nodes += 1;
+      if ((this.nodes & 1023) === 0 && now() > this.deadline) {
+        this.stopped = true;
+      }
+      if (this.stopped) throw stop;
+    }
+  </script>
+  <ul>
+    <li><strong>Every <code>negamax</code> and <code>quiesce</code> call starts with <code>tick()</code></strong>, which counts the position (a <strong>node</strong>).</li>
+    <li><strong><code>(this.nodes &amp; 1023) === 0</code></strong> is true once every 1,024 nodes. Reading the clock is slow compared with everything else, so it isn't done every time.</li>
+    <li><strong><code>throw stop</code></strong> jumps straight out of every level at once, to the <code>catch</code> in the deepening loop. That checks <code>error !== stop</code>, so a real bug still gets thrown on rather than being mistaken for "out of time".</li>
+    <li><strong><code>globalThis.performance?.now() ?? Date.now()</code></strong> works on the page, in a worker and in Node, which is exactly where this code runs.</li>
+  </ul>
+  <p>
+    Throwing out of the middle of a search leaves moves made but not
+    unmade. That's why <code>root</code> wraps each move in
+    <code>try { ... } finally { pos.unmake(); }</code>: a
+    <code>finally</code> block runs even when an error flies through it.
+  </p>
+
+  <h2>Scoring every root move</h2>
+  <script type="text/plain" data-file="js/chess/search.js">
+    // Scores every root move. Moves more than `margin` below the best come
+    // back as an upper bound only, which is all the picker needs.
+    root(moves, depth, margin) {
+      const pos = this.pos;
+      let best = -mate;
+      return moves.map((m) => {
+        pos.make(m);
+        let score;
+        try {
+          const alpha = best - margin - 1;
+          score = -this.negamax(depth - 1, -mate, -alpha, 1);
+        } finally {
+          pos.unmake();
+        }
+        if (score > best) best = score;
+        return { move: m, score };
+      });
+    }
+  </script>
+  <p>
+    A perfect engine only needs the best move. These opponents sometimes
+    choose among the good moves on purpose (that's the next lesson), so
+    <code>root</code> needs a score for every move that might be picked.
+    It sets <code>alpha</code> just below <code>best - margin</code>: moves
+    within the margin of the best get an exact score, and the search can
+    still cut off moves that are clearly worse.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Time runs out during the depth-4 search. Which move is played?</p>
+      <ul>
+        <li>The best move found so far in the depth-4 search.</li>
+        <li data-right>The best move from the finished depth-3 search.</li>
+        <li>A random move.</li>
+      </ul>
+      <p class="why">A half-finished search might not have looked at the best move yet, so only finished depths count.</p>
+    </div>
+    <div class="q">
+      <p>Why does <code>tick()</code> only read the clock every 1,024 nodes?</p>
+      <ul>
+        <li>The clock only changes every 1,024 milliseconds.</li>
+        <li data-right>Reading the clock is slow compared with the rest of the work, and checking slightly late doesn't matter.</li>
+        <li>To make the engine weaker.</li>
+      </ul>
+      <p class="why">1,024 nodes take a tiny fraction of a second, so the search overruns its deadline by a hair at most.</p>
+    </div>
+    <div class="q">
+      <p>Why does <code>root</code> use <code>try</code>/<code>finally</code> around the search?</p>
+      <ul>
+        <li>To catch illegal moves.</li>
+        <li data-right>So the move is always unmade, even when a <code>stop</code> is thrown out of the search.</li>
+        <li>To make it run faster.</li>
+      </ul>
+      <p class="why"><code>finally</code> runs whether the block finishes or throws, so the position is never left with a move half-played.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="chess-tiers">
+  <p>
+    A strong engine is the easy part. Building a <em>ladder</em> is
+    harder: thirty opponents for the home-made engine (and thirty more for
+    Stockfish), each a little better than the last, with none of them
+    playing like a robot. The answer is a handful of <strong>knobs</strong>
+    and a data file that sets them.
+  </p>
+
+  <h2>The knobs</h2>
+  <script type="text/plain" data-file="js/chess/search.js">
+    // Its strength knobs (see opponents.js):
+    //   depth       plies searched (0 plays a weighted random move)
+    //   quiescence  keep searching captures past the last ply
+    //   qdepth      how many captures deep that goes (default 8)
+    //   plain       judge positions by material only (no square tables)
+    //   blunder     chance of a weighted random move instead of searching
+    //   captureBias how much the random move prefers captures
+    //   slack       picks at random among moves within this many centipawns
+    //   noise       random centipawns added to each root move's score
+    //   timeMs      hard cap per move: the deepest finished ply is played
+  </script>
+
+  <h2>Tiers as data</h2>
+  <p>
+    <code>opponents.js</code> lists the ten characters, then the six tiers.
+    Each tier's <code>settings</code> is a function of the slot number
+    <code>i</code> (0 to 9), so one tier describes ten opponents:
+  </p>
+  <script type="text/plain" data-file="js/chess/opponents.js">
+    const ramp = (from, to, i) => from + ((to - from) * i) / 9;
+
+    {
+      band: "2 to 3 plies",
+      blurb: "Sees your reply coming. Hanging pieces get punished.",
+      engine: "home",
+      name: "Knight",
+      settings: (i) => ({
+        blunder: Math.round(ramp(0.15, 0, i) * 100) / 100,
+        captureBias: 2,
+        depth: i < 5 ? 2 : 3,
+        noise: Math.round(ramp(40, 0, i)),
+        slack: Math.round(ramp(60, 0, i)),
+        timeMs: thinkMs,
+      }),
+    },
+  </script>
+  <ul>
+    <li><strong><code>ramp(from, to, i)</code></strong> slides evenly from <code>from</code> (at slot 0) to <code>to</code> (at slot 9). In tier 2, the first opponent blunders 15% of the time, and the last never does.</li>
+    <li><strong>Depth steps up halfway</strong>: slots 0 to 4 search 2 plies, 5 to 9 search 3.</li>
+    <li>A comment on tier 3 explains its numbers were <strong>tuned by playing engine matches</strong> against Stockfish at known strengths, using a tool script. Guessing difficulty rarely works; measuring does.</li>
+  </ul>
+
+  <h2>Blunders: a weighted random move</h2>
+  <p>
+    The first tier barely searches at all: its first opponent's blunder
+    chance is 1, so every move is random. Purely random chess looks silly,
+    though, so the random move is <strong>weighted</strong> towards the
+    kind of thing a beginner might play:
+  </p>
+  <script type="text/plain" data-file="js/chess/search.js">
+    export function randomMove(pos, moves, captureBias = 1, random = Math.random) {
+      const weights = moves.map((m) => {
+        let w = 1 + (victimValue(pos, m) / 100) * captureBias;
+        if (movePromo(m) === QUEEN) w += 2;
+        pos.make(m);
+        if (pos.inCheck()) w += 0.5;
+        pos.unmake();
+        return w;
+      });
+      let roll = random() * weights.reduce((a, c) => a + c, 0);
+      for (let i = 0; i < moves.length; i += 1) {
+        roll -= weights[i];
+        if (roll <= 0) return moves[i];
+      }
+      return moves[moves.length - 1];
+    }
+  </script>
+  <p>
+    Every move starts with weight 1. Capturing a pawn adds
+    <code>1 * captureBias</code>, capturing a queen adds 9 times that, and
+    checks and queen promotions add a bit more. Then it rolls a number
+    between 0 and the total and walks down the list subtracting weights
+    until the roll runs out: a move with weight 5 is five times as likely as
+    one with weight 1. Notice <code>random = Math.random</code> as a
+    default parameter: normal calls don't have to mention it, but a test
+    can pass in a fake <code>random</code> that returns fixed numbers and
+    know exactly which move should come out. (The Pebble Nim lab in the
+    tic-tac-toe course used the same trick.)
+  </p>
+
+  <h2>Slack and noise: human-ish mistakes</h2>
+  <script type="text/plain" data-file="js/chess/search.js">
+    function pickFrom(scored, slack, noise, random) {
+      const top = Math.max(...scored.map((s) => s.score));
+      // A mate is never thrown away by the looseness knobs.
+      if (top > nearMate) {
+        return scored.find((s) => s.score === top);
+      }
+      const shaken = scored.map((s) => ({
+        ...s,
+        shaken: s.score + (noise ? (random() * 2 - 1) * noise : 0),
+      }));
+      const best = Math.max(...shaken.map((s) => s.shaken));
+      const pool = shaken.filter((s) => s.shaken >= best - slack);
+      const pick = pool[Math.floor(random() * pool.length)];
+      return { move: pick.move, score: pick.score };
+    }
+  </script>
+  <ul>
+    <li><strong>Noise</strong> adds a random amount between <code>-noise</code> and <code>+noise</code> to each move's score. <code>random() * 2 - 1</code> turns 0 to 1 into -1 to 1. It's like misjudging a position slightly.</li>
+    <li><strong>Slack</strong> then picks at random among every move within <code>slack</code> centipawns of the best. A slack of 60 means "anything less than about half a pawn worse will do".</li>
+    <li>Both are better than the blunder knob for stronger opponents: they make <em>small</em> mistakes, the kind a decent human makes, rather than giving away the queen.</li>
+    <li><strong>A mate is never thrown away.</strong> Missing a mate in one would feel like a bug, not a weakness.</li>
+  </ul>
+
+  <h2>Tiers 4 to 6: Stockfish</h2>
+  <script type="text/plain" data-file="js/chess/opponents.js">
+    function stockfishTier(name, low, high, blurb) {
+      return {
+        band: `Stockfish ${low} to ${high}`,
+        blurb,
+        engine: "stockfish",
+        name,
+        settings: (i) => {
+          const asked = Math.round(ramp(low, high, i));
+          return {
+            asked,
+            elo: Math.max(stockfishMinElo, asked),
+            hash: 16,
+            movetime: 1000,
+          };
+        },
+      };
+    }
+  </script>
+  <p>
+    Stockfish has its own strength limiter, set by an <strong>Elo
+    rating</strong> (the number chess uses to rank players). A function
+    that <em>builds</em> tier objects keeps the three Stockfish tiers to one
+    line each. Stockfish won't play below 1320, so <code>Math.max</code>
+    lifts the lowest slots up to that, as the page's small print admits.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>In tier 2, what is opponent 10's (<code>i</code> = 9) blunder chance?</p>
+      <ul>
+        <li>0.15</li>
+        <li>0.075</li>
+        <li data-right>0</li>
+      </ul>
+      <p class="why"><code>ramp(0.15, 0, 9)</code> reaches the <code>to</code> value: 0.</p>
+    </div>
+    <div class="q">
+      <p>In <code>randomMove</code>, one move has weight 3 and the other two have weight 1. How likely is the first?</p>
+      <ul>
+        <li>One in three.</li>
+        <li data-right>Three in five.</li>
+        <li>Three in three: always.</li>
+      </ul>
+      <p class="why">The total is 5, and 3 of those 5 units belong to the first move.</p>
+    </div>
+    <div class="q">
+      <p>Why pass <code>random</code> into <code>randomMove</code> instead of calling <code>Math.random()</code> directly?</p>
+      <ul>
+        <li>It's faster.</li>
+        <li data-right>A test can pass a fake that returns chosen numbers, making the result predictable.</li>
+        <li>Because workers can't use <code>Math.random()</code>.</li>
+      </ul>
+      <p class="why">Random code is hard to test. Letting the caller supply the randomness makes it testable, while the default keeps normal calls simple.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="chess-worker">
+  <p>
+    JavaScript on a page runs on one thread, the <strong>main
+    thread</strong>, which also handles clicks and redraws the page. If the
+    engine searched there for two and a half seconds, the whole page would
+    freeze: no hover effects, no "is thinking..." message, nothing. So the
+    search runs somewhere else, in a <strong>Web Worker</strong>.
+  </p>
+
+  <h2>The worker</h2>
+  <p>A worker is a script running on its own thread. This is the whole file:</p>
+  <script type="text/plain" data-file="js/chess/ai-worker.js">
+    // Runs the home-made engine off the page's thread, so the board never
+    // freezes while it thinks. Gets { id, moves, settings }, answers
+    // { id, uci, depth, ms, nodes } or { id, error }.
+    import { Position } from "./engine.js";
+    import { chooseMove, positionFrom } from "./search.js";
+
+    self.addEventListener("message", ({ data }) => {
+      const { id, moves, settings } = data;
+      try {
+        const pick = chooseMove(positionFrom(moves), settings);
+        self.postMessage({
+          depth: pick.depth,
+          id,
+          ms: pick.ms,
+          nodes: pick.nodes,
+          uci: Position.uci(pick.move),
+        });
+      } catch (error) {
+        self.postMessage({ error: error.message, id });
+      }
+    });
+  </script>
+  <p>
+    A worker can't touch the page or share its variables. The page and the
+    worker can only send each other <strong>messages</strong>: copies of
+    plain data, sent with <code>postMessage</code> and received as
+    <code>"message"</code> events. Inside a worker, <code>self</code> is
+    the worker's own global object. This worker imports the same
+    <code>engine.js</code> and <code>search.js</code> as the page. That's
+    the payoff for keeping them free of the DOM, which workers don't have.
+  </p>
+
+  <h2>Moves as text</h2>
+  <p>
+    What does the page send? Not the <code>Position</code> object: messages
+    can't carry methods. It sends the game so far as a list of moves in
+    <strong>UCI</strong> notation, like <code>["e2e4", "e7e5", "g1f3"]</code>.
+    UCI is the plain format chess engines use to talk to each other: the
+    from square, the to square, and a letter for a promotion
+    (<code>e7e8q</code>). The worker rebuilds the position by replaying
+    them:
+  </p>
+  <script type="text/plain" data-file="js/chess/search.js">
+    // Rebuilds a game from its UCI move list (for the worker and tests).
+    export function positionFrom(moves, fen) {
+      const pos = new Position(fen);
+      for (const uci of moves) {
+        const m = pos.findUci(uci);
+        if (!m) throw new Error(`Illegal move in history: ${uci}`);
+        pos.make(m);
+      }
+      return pos;
+    }
+  </script>
+  <p>
+    Sending the whole history, not just the latest board, matters: the
+    worker needs it to spot repeated positions.
+  </p>
+
+  <h2>The page's side: a promise per question</h2>
+  <p>
+    <code>brains.js</code> gives the page one simple way to ask any
+    opponent for a move: <code>brain.move(moves)</code>, which returns a
+    promise. Here's the home-made engine's brain:
+  </p>
+  <script type="text/plain" data-file="js/chess/brains.js">
+    move(moves) {
+      if (!worker) start();
+      const id = nextId;
+      nextId += 1;
+      return new Promise((resolve) => {
+        const finish = (reply) => {
+          clearTimeout(timer);
+          worker?.removeEventListener("message", onMessage);
+          resolve(reply);
+        };
+        const onMessage = ({ data }) => {
+          if (data.id !== id) return;
+          if (data.error) {
+            finish({ info: { error: data.error }, uci: fallbackMove(moves) });
+            return;
+          }
+          finish({ info: data, uci: data.uci });
+        };
+        const timer = setTimeout(() => {
+          // Stalled: start a fresh worker next time and move now.
+          worker?.terminate();
+          worker = null;
+          finish({ info: { stalled: true }, uci: fallbackMove(moves) });
+        }, settings.timeMs + graceMs);
+        worker.addEventListener("message", onMessage);
+        worker.postMessage({ id, moves, settings });
+      });
+    },
+  </script>
+  <ul>
+    <li><strong>Each request gets an <code>id</code></strong>, and the reply carries it back. A listener ignores replies that aren't its own, so an answer to an old question can never be mistaken for the current one.</li>
+    <li><strong>A timer</strong> guards against a stuck worker: if no answer comes within the thinking time plus four seconds, the worker is thrown away and a quick random move is played instead. A slow old laptop never leaves you waiting for ever.</li>
+    <li><strong><code>finish</code> tidies up</strong> whichever way the request ends: it cancels the timer and removes the listener, so nothing is left behind.</li>
+    <li><strong>The worker is created lazily</strong>, on the first move, with <code>new Worker(new URL("./ai-worker.js", import.meta.url), { type: "module" })</code>. <code>import.meta.url</code> is this module's own address, so the path works wherever the game is hosted.</li>
+  </ul>
+
+  <h2>Stockfish speaks UCI too</h2>
+  <p>
+    The Stockfish brain has the same <code>move(moves)</code> shape, so
+    <code>match.js</code> never needs to know which kind of opponent it's
+    playing. Underneath, it runs the vendor Stockfish file as a worker and
+    talks to it in UCI's text commands:
+  </p>
+  <script type="text/plain" data-file="js/chess/brains.js">
+    send(`setoption name UCI_Elo value ${settings.elo}`);
+    // ...
+    send(moves.length
+      ? `position startpos moves ${moves.join(" ")}`
+      : "position startpos");
+    send(`go movetime ${settings.movetime}`);
+    const uci = (await reply).split(" ")[1];
+  </script>
+  <p>
+    Stockfish answers with a line like <code>bestmove e7e5 ponder g1f3</code>,
+    and <code>split(" ")[1]</code> picks out the move. One difference in
+    behaviour is deliberate: if Stockfish fails, the brain doesn't play a
+    random move. A comment explains: "No silent random moves from a '2000'
+    opponent". The page shows the problem and offers to try again
+    instead.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Why does the search run in a Web Worker?</p>
+      <ul>
+        <li>Workers run JavaScript faster.</li>
+        <li data-right>So the main thread stays free and the page doesn't freeze while the engine thinks.</li>
+        <li>Because the DOM can't do maths.</li>
+      </ul>
+      <p class="why">The search takes seconds. On the main thread, nothing else on the page could happen until it finished.</p>
+    </div>
+    <div class="q">
+      <p>Why does each request to the worker carry an <code>id</code>?</p>
+      <ul>
+        <li>So the worker can save it.</li>
+        <li data-right>So the page can match each reply to the question it answers and ignore any others.</li>
+        <li>Because <code>postMessage</code> needs one.</li>
+      </ul>
+      <p class="why">Messages are just events. Without an id, a late reply to an old question could be taken as the answer to a new one.</p>
+    </div>
+    <div class="q">
+      <p>Why does the page send UCI move text instead of the <code>Position</code> object?</p>
+      <ul>
+        <li data-right>Messages are copies of plain data, so a class instance's methods wouldn't survive the trip, and the move list also carries the history.</li>
+        <li>Text is always faster to send.</li>
+        <li>The worker can't import <code>engine.js</code>.</li>
+      </ul>
+      <p class="why">The worker rebuilds an identical position from the moves with <code>positionFrom</code>, history and all.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="chess-match">
+  <p>
+    The engine knows chess. <code>board.js</code> shows it, and
+    <code>match.js</code> runs one game: your clicks, the opponent's
+    replies, the move list and the end of the game.
+  </p>
+
+  <h2>64 buttons, drawn from a view</h2>
+  <p>
+    <code>BoardView</code> makes 64 buttons once, in its constructor. After
+    that, <code>render(view)</code> updates them from a plain object
+    describing what to show, the same "draw from state" idea as in
+    tic-tac-toe:
+  </p>
+  <script type="text/plain" data-file="js/chess/board.js">
+    // view: { board, flipped, selected, targets: Map(sq -> capture?),
+    //         last: [from, to] | null, check: sq | -1, locked }
+    render(view) {
+      const cells = [...this.el.children];
+      cells.forEach((cell, i) => {
+        const row = Math.floor(i / 8);
+        const col = i % 8;
+        const rank = view.flipped ? row : 7 - row;
+        const file = view.flipped ? 7 - col : col;
+        const sq = rank * 16 + file;
+        const p = view.board[sq];
+        cell.dataset.sq = String(sq);
+        const classes = ["ch-sq", (rank + file) % 2 ? "light" : "dark"];
+        if (view.selected === sq) classes.push("sel");
+        if (view.last && view.last.includes(sq)) classes.push("last");
+        if (view.check === sq) classes.push("check");
+        if (view.targets.has(sq)) {
+          classes.push(view.targets.get(sq) ? "hit" : "dot");
+        }
+        cell.className = classes.join(" ");
+        cell.setAttribute("aria-label", label(sq, p));
+        // ...
+        const key = `${p}`;
+        if (cell.dataset.piece !== key) {
+          cell.dataset.piece = key;
+          cell.innerHTML = p ? pieceSvg(Math.abs(p), p > 0) : "";
+        }
+      });
+    }
+  </script>
+  <ul>
+    <li><strong>Screen order to board squares:</strong> the first button on screen is the top-left. For White that's <code>a8</code> (rank 7, file 0); when you play Black the board is <code>flipped</code> and it's <code>h1</code>. Each button stores its square in <code>data-sq</code>, so the click handler doesn't care which way up the board is.</li>
+    <li><strong>Only redraw what changed:</strong> rebuilding a piece's SVG is the slowest part, so each button remembers which piece it shows in <code>data-piece</code> and only rebuilds when that changes.</li>
+    <li><strong><code>aria-label</code></strong> says things like "e4, white knight", so a screen reader can play too.</li>
+    <li><strong>The pieces</strong> come from <code>pieces.js</code>: each is a few SVG paths drawn with code in a 100 by 100 box, coloured with CSS variables. No image files.</li>
+  </ul>
+
+  <h2>Press, then press again</h2>
+  <script type="text/plain" data-file="js/chess/match.js">
+    press(sq) {
+      if (this.over || this.thinking || this.pos.side !== this.you) return;
+      const legal = this.pos.legalMoves();
+      const choices = legal.filter((m) => {
+        return moveFrom(m) === this.selected && moveTo(m) === sq;
+      });
+      if (choices.length) {
+        this.choose(choices);
+        return;
+      }
+      const p = this.pos.board[sq];
+      const mine = p * this.you > 0 && legal.some((m) => moveFrom(m) === sq);
+      this.selected = mine && this.selected !== sq ? sq : -1;
+      this.render();
+    }
+  </script>
+  <p>
+    One handler for every square, and the engine does the thinking. If a
+    piece is selected and there's a legal move from it to the square you
+    pressed, play it. Otherwise, select the square if it holds one of your
+    pieces that can move (pressing it again unselects it). There's no
+    chess rule in this code at all: <code>legalMoves()</code> already knows
+    them. While you have a piece selected, <code>render</code> marks its
+    legal targets with a dot, or a ring for captures.
+  </p>
+
+  <h2>Promotion: waiting for a choice</h2>
+  <p>
+    Why is <code>choices</code> a list? A pawn reaching the last rank has
+    four moves to the same square, one per promotion piece. Then the game
+    must stop and ask. <code>promotion</code> opens the dialog and returns
+    a promise that resolves when a piece is chosen:
+  </p>
+  <script type="text/plain" data-file="js/chess/match.js">
+    async choose(choices) {
+      let m = choices[0];
+      if (choices.length > 1) {
+        m = await this.promotion(choices);
+        if (!m) return;
+      }
+      this.selected = -1;
+      this.apply(m);
+      play("place");
+      this.render();
+      if (this.finishIfOver()) return;
+      await this.reply();
+    }
+  </script>
+  <p>
+    Pressing Escape closes a <code>&lt;dialog&gt;</code> with a
+    <code>"cancel"</code> event, which resolves the promise with
+    <code>null</code>, and <code>choose</code> simply gives up: the pawn
+    stays where it was.
+  </p>
+
+  <h2>The opponent's turn, and stale answers</h2>
+  <script type="text/plain" data-file="js/chess/match.js">
+    async reply() {
+      const token = this.token;
+      this.thinking = true;
+      this.setStatus(`${this.opts.opponent.name} is thinking...`);
+      this.render();
+      const started = performance.now();
+      let answer;
+      try {
+        answer = await this.opts.brain.move(this.moves);
+      } catch (error) {
+        // ... show the engine problem
+        return;
+      }
+      const spent = performance.now() - started;
+      if (spent < minThinkMs) await wait(minThinkMs - spent);
+      if (token !== this.token) return;
+      this.thinking = false;
+      // ... find, apply and show the move, then check for the end
+    }
+  </script>
+  <ul>
+    <li><strong><code>minThinkMs</code></strong> (450 ms): the opponent never answers faster than this. An instant reply is easy to miss; a short pause lets you see your move land before theirs.</li>
+    <li><strong>The token</strong> solves a subtle problem. You can resign or leave for the ladder while the opponent is thinking. <code>end</code> and <code>stop</code> add one to <code>this.token</code>, so when the old answer finally arrives, <code>token !== this.token</code> and it's quietly dropped instead of being played on a finished game.</li>
+  </ul>
+
+  <h2>The move list</h2>
+  <p>
+    <code>apply</code> records each move twice: as UCI text for saving and
+    for the brain, and as <strong>SAN</strong> (Standard Algebraic
+    Notation), the format people read, like <code>Nf3</code>,
+    <code>exd5</code>, <code>O-O</code> or <code>Qh5#</code>. The engine's
+    <code>san(m)</code> method builds it, and it's the trickiest text
+    format: it has to add <code>+</code> for check and <code>#</code> for
+    mate (so it plays the move and looks), and when two knights could both
+    go to <code>d2</code> it has to say which one, as <code>Nbd2</code>.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Why does each board button store its square in <code>data-sq</code>?</p>
+      <ul>
+        <li>For the CSS colours.</li>
+        <li data-right>The board can be flipped, so a button's screen position doesn't always mean the same square.</li>
+        <li>So the engine can read the board.</li>
+      </ul>
+      <p class="why">The click handler just reads <code>data-sq</code>. <code>render</code> keeps it right whichever way up the board is.</p>
+    </div>
+    <div class="q">
+      <p>When can <code>choices</code> in <code>press</code> hold more than one move?</p>
+      <ul>
+        <li>When a piece can capture two pieces.</li>
+        <li data-right>When a pawn promotes: four moves share the same from and to squares.</li>
+        <li>When castling.</li>
+      </ul>
+      <p class="why">The promotion piece is part of the move number, so the four are different moves, and the player has to choose.</p>
+    </div>
+    <div class="q">
+      <p>You resign while the opponent is thinking. Why isn't its move played when it arrives?</p>
+      <ul>
+        <li>The worker notices and cancels the search.</li>
+        <li data-right>Resigning changes <code>this.token</code>, so <code>reply</code> sees its saved token is out of date and stops.</li>
+        <li>The move is played but not shown.</li>
+      </ul>
+      <p class="why">An <code>await</code> can resume long after the world has moved on. Comparing a saved token afterwards is a simple way to notice.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="chess-ladder">
+  <p>
+    The last piece is the tournament itself: which tier you're on, how far
+    up the ladder you are, and the game in progress. All of it is saved in
+    the browser, so closing the tab, or even a power cut mid-game, costs
+    you nothing.
+  </p>
+
+  <h2>One object for everything</h2>
+  <script type="text/plain" data-file="js/chess/progress.js">
+    // Tournament progress, kept in this browser's localStorage per player name
+    // so a refresh (or coming back later) picks up where the player left off.
+    //   tier        0 to 5, or null before one is picked
+    //   colourMode  "white" (always White) or "alternate"
+    //   current     the ladder slot being played, 0 to 9
+    //   results     per slot { wins, losses, draws }
+    //   champion    true once slot 9 is beaten (until a new tier is picked)
+    //   game        the unfinished game { opponent, colour, moves } or null
+    //   trophies    tiers the player has won, kept across tournaments
+    const keyFor = (name) => `mathArcadeChess:${name || "guest"}`;
+
+    export function loadProgress(name) {
+      try {
+        const saved = JSON.parse(localStorage.getItem(keyFor(name)));
+        if (saved?.version === 1) return { ...emptyProgress(), ...saved };
+      } catch {
+        // Unreadable or blocked storage: start fresh.
+      }
+      return emptyProgress();
+    }
+  </script>
+  <ul>
+    <li><strong>A key per player</strong>, so two students sharing a computer don't share a ladder.</li>
+    <li><strong><code>version: 1</code></strong>: if the save format ever changes, old saves can be recognised and dealt with instead of breaking the game.</li>
+    <li><strong><code>{ ...emptyProgress(), ...saved }</code></strong> starts from a complete blank and lays the save over it. A field added in a later update gets its default instead of <code>undefined</code>.</li>
+    <li><strong>The game in progress is just its UCI moves.</strong> To resume, <code>Match</code> replays them on a fresh <code>Position</code>, the same trick the worker uses. If a damaged save has a bad move, the replay stops there rather than crashing.</li>
+  </ul>
+
+  <h2>Updates that return a new object</h2>
+  <script type="text/plain" data-file="js/chess/progress.js">
+    // Records a finished game. outcome: "win", "loss" or "draw". Only a win
+    // moves the player up; a draw means playing the same opponent again.
+    export function recordResult(progress, outcome) {
+      const i = progress.current;
+      const results = progress.results.map((r) => ({ ...r }));
+      const field = { draw: "draws", loss: "losses", win: "wins" }[outcome];
+      results[i][field] += 1;
+      const next = { ...progress, game: null, results };
+      if (outcome !== "win") return next;
+      if (i < 9) return { ...next, current: i + 1 };
+      const trophies = [...new Set([...progress.trophies, progress.tier])];
+      return { ...next, champion: true, trophies };
+    }
+  </script>
+  <p>
+    <code>recordResult</code> never changes the object it's given. It
+    copies what it changes (each result row too) and returns a new
+    progress object. Functions like this, which only turn inputs into
+    outputs, are easy to test: <code>progress.test.mjs</code> calls them in
+    Node with no browser and no storage at all. Look at the tidy touches:
+    a lookup object turns <code>"win"</code> into the field name
+    <code>"wins"</code>, and <code>new Set</code> stops a tier's trophy
+    being counted twice if you win it again.
+  </p>
+
+  <h2>Saving as you go</h2>
+  <p>
+    <code>game.js</code> passes <code>Match</code> an
+    <code>onMoves</code> callback, and <code>Match</code> calls it after
+    every move:
+  </p>
+  <script type="text/plain" data-file="js/chess/game.js">
+    onMoves: (moves) => {
+      progress.game.moves = [...moves];
+      save();
+    },
+  </script>
+  <p>
+    So the save is never more than one move behind. <code>Match</code>
+    knows nothing about storage or ladders; it just reports what happened.
+    The page decides what to do with it. That split runs through the whole
+    game: the engine knows chess but not the page, the match knows the page
+    but not the ladder, and <code>game.js</code> ties them together.
+  </p>
+
+  <div class="tip">
+    <strong>The whole tournament, in one sentence:</strong> a 0x88 board of
+    signed numbers, moves packed into integers, make and unmake with an
+    undo stack, Zobrist fingerprints for repeats, an evaluation of material
+    and squares, alpha-beta negamax deepening against the clock in a Web
+    Worker, a few knobs to make it human, and a ladder saved as plain JSON.
+  </div>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>How is an unfinished game saved?</p>
+      <ul>
+        <li>As a FEN string of the current position.</li>
+        <li data-right>As its list of UCI moves, replayed from the start when the game resumes.</li>
+        <li>As a copy of the <code>Position</code> object.</li>
+      </ul>
+      <p class="why">The move list rebuilds the exact position and its history, which the repetition rule and the move list both need.</p>
+    </div>
+    <div class="q">
+      <p>Why does <code>loadProgress</code> spread the save over <code>emptyProgress()</code>?</p>
+      <ul>
+        <li>To delete old saves.</li>
+        <li data-right>So any field missing from an older save gets its default value.</li>
+        <li>To make the save smaller.</li>
+      </ul>
+      <p class="why">Later keys win in an object spread, so saved values replace the defaults, and anything not saved keeps its default.</p>
+    </div>
+    <div class="q">
+      <p>You draw against opponent 4. What happens?</p>
+      <ul>
+        <li>You move up to opponent 5.</li>
+        <li>You drop back to opponent 3.</li>
+        <li data-right>The draw is recorded and you play opponent 4 again.</li>
+      </ul>
+      <p class="why">Only a win moves <code>current</code> up. A draw just adds to that slot's results.</p>
+    </div>
+  </div>
+</section>
+
+</main>
+</div>
+<script type="module" src="js/lessons.js"></script>
+</body>
+</html>

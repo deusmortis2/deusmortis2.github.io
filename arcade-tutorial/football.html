@@ -1,0 +1,2257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
+<link rel="stylesheet" href="css/tutorial.css">
+<title>Homegrown Football | Arcade Tutorial</title>
+</head>
+<body data-course="football">
+<header class="topbar">
+  <a class="brand" href="index.html">ARCADE TUTORIAL</a>
+  <nav>
+    <a href="../arcade/football.html">Play Homegrown Football</a>
+    <a href="index.html">Course map</a>
+  </nav>
+</header>
+<div class="lesson-layout">
+<nav class="sidebar" aria-label="Lessons in this course">
+  <h2></h2>
+  <ol class="steps"></ol>
+</nav>
+<main class="lesson">
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="foot-page">
+  <p>
+    Homegrown Football is a whole career in one page. You create a
+    quarterback (his height, his look, where his 30 starting points go),
+    join a small-town team at the bottom of a sixteen-team league, and
+    play a ten-game season one snap at a time: calling plays, reading
+    the defence, throwing to the open man and kicking on a meter. Have a
+    go first: <a href="../arcade/football.html">play Homegrown Football</a>.
+    Then look at the page that holds it, <code>football.html</code>.
+    Trimmed down, the body looks like this:
+  </p>
+  <script type="text/plain" data-lang="html" data-file="football.html">
+    <main class="screen fb-screen">
+      <h1 class="heading fb-title" id="fb-title">HOMEGROWN FOOTBALL</h1>
+
+      <section id="menu" class="fb-view" hidden>
+        <p class="subtitle">RAISE A QUARTERBACK. LIFT A TOWN.</p>
+        <div class="fb-menu">
+          <button id="menu-new" class="btn" type="button">New career</button>
+          <button id="menu-continue" class="btn" type="button">Continue</button>
+          ...
+        </div>
+      </section>
+
+      <section id="slots" class="fb-view" hidden>...</section>
+      <section id="create" class="fb-view" hidden></section>
+      <section id="hub" class="fb-view" hidden></section>
+
+      <section id="game" class="fb-view fb-game" hidden>
+        <div class="fb-canvas-wrap">
+          <canvas id="field" width="384" height="216" class="fb-canvas" aria-label="Football game"></canvas>
+          <div id="pause" class="fb-pause" hidden>...</div>
+        </div>
+        <p id="game-help" class="fine fb-centre"></p>
+      </section>
+
+      <section id="post" class="fb-view" hidden></section>
+      <section id="bracket" class="fb-view" hidden></section>
+      <section id="awards" class="fb-view" hidden></section>
+      <section id="controls" class="fb-view" hidden></section>
+      <section id="settings" class="fb-view" hidden></section>
+    </main>
+    <script type="module" src="js/football/main.js"><\/script>
+  </script>
+
+  <h2>Things to notice</h2>
+  <ul>
+    <li><strong>Ten screens, one page.</strong> The menu, the save slots, the creation screen, the team hub, the game, the results and the rest are all <code>&lt;section&gt;</code>s that start <code>hidden</code>. Moving between them never loads a new page.</li>
+    <li><strong>Most sections are empty.</strong> <code>#create</code> and <code>#hub</code> hold whole screens of buttons, sliders and tables, but the HTML leaves them blank. JavaScript builds their contents each time they're shown, from the save.</li>
+    <li><strong>The field is tiny.</strong> The canvas is only 384 by 216 pixels. CSS stretches it to fill the screen with <code>image-rendering: pixelated</code>, so every pixel becomes a crisp square block: the 16-bit look comes free.</li>
+    <li><strong>One script.</strong> <code>main.js</code> is a module, and it imports everything else.</li>
+  </ul>
+
+  <h2>Switching screens</h2>
+  <p>
+    <code>main.js</code> makes one object, <code>app</code>, that every
+    screen is handed. It holds the save in play and knows how to switch
+    screens:
+  </p>
+  <script type="text/plain" data-file="js/football/main.js">
+    const views = ["menu", "slots", "create", "hub", "game", "post", "bracket", "awards", "controls", "settings"];
+
+    const app = {
+      bindings: normalise(readControls(localStorage)),
+      cloud: { push() {}, sync: () => Promise.resolve() },
+      defaults: readDefaults(),
+      save: null,
+      scope: session?.username || "guest",
+      session,
+      slot: -1,
+    };
+
+    app.show = (view) => {
+      for (const id of views) $(id).hidden = id !== view;
+      $("fb-title").hidden = view === "game";
+      window.scrollTo(0, 0);
+    };
+
+    app.go = {
+      awards: () => showAwards(app),
+      create: (slot) => showCreate(app, slot),
+      game: () => showGame(app),
+      hub: (tab) => showHub(app, tab),
+      menu: () => showMenu(app),
+      post: (report) => showPost(app, report),
+      // ...
+    };
+  </script>
+  <ul>
+    <li><strong><code>$(id).hidden = id !== view</code></strong> hides every section except one. The comparison is <code>true</code> for every section that isn't the one we want, so a single loop both hides and shows.</li>
+    <li><strong><code>app.go</code></strong> is a table of "go to this screen" functions. The hub doesn't import the results screen; it just calls <code>app.go.post(report)</code>. Each screen file only knows about <code>app</code>, which stops the files from all importing each other in a tangle.</li>
+    <li><strong><code>cloud</code> starts as a stand-in</strong> whose <code>push</code> does nothing and whose <code>sync</code> is an already-finished promise. The rest of the code can call <code>app.cloud.push()</code> without checking whether the real cloud code has loaded (for a guest, it never does).</li>
+  </ul>
+
+  <h2>A tiny element builder</h2>
+  <p>
+    The empty sections are filled with a helper called <code>el</code>,
+    which makes an element, its attributes and its children in one call:
+  </p>
+  <script type="text/plain" data-file="js/football/dom.js">
+    // el("button", { class: "btn", onclick }, "Text", child, ...)
+    export function el(tag, attrs = {}, ...children) {
+      const node = document.createElement(tag);
+      for (const [key, value] of Object.entries(attrs)) {
+        if (value === undefined || value === null || value === false) continue;
+        if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+        else if (key === "class") node.className = value;
+        else if (key === "text") node.textContent = value;
+        else node.setAttribute(key, value === true ? "" : String(value));
+      }
+      for (const child of children.flat()) {
+        if (child === null || child === undefined || child === false) continue;
+        node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+      }
+      return node;
+    }
+  </script>
+  <p>
+    <code>...children</code> is a <em>rest parameter</em>: every argument
+    after the first two arrives in one array. Attributes starting with
+    <code>on</code> become event listeners, and children that are
+    <code>false</code> or <code>null</code> are skipped, so you can write
+    <code>isPlayoffs &amp;&amp; el("p", {}, "Playoffs!")</code> right in
+    the list. Strings become text nodes, never HTML, so a player called
+    <code>&lt;b&gt;</code> can't break the page.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>How does the game move from the hub to the game screen?</p>
+      <ul>
+        <li>It loads a new HTML page.</li>
+        <li data-right>It hides every <code>&lt;section&gt;</code> except <code>#game</code>.</li>
+        <li>It deletes the hub's HTML.</li>
+      </ul>
+      <p class="why"><code>app.show("game")</code> sets <code>hidden</code> on every view whose id isn't <code>"game"</code>.</p>
+    </div>
+    <div class="q">
+      <p>Why is the canvas only 384 by 216 pixels?</p>
+      <ul>
+        <li>Big canvases aren't allowed.</li>
+        <li data-right>CSS scales it up with pixelated rendering, so each pixel shows as a chunky block for a 16-bit look.</li>
+        <li>So the game only works on small screens.</li>
+      </ul>
+      <p class="why">Drawing at a low resolution and letting CSS enlarge it gives the retro style and keeps the drawing cheap.</p>
+    </div>
+    <div class="q">
+      <p>What does <code>el("p", {}, false, "Hi")</code> make?</p>
+      <ul>
+        <li>A paragraph with the text <code>falseHi</code>.</li>
+        <li data-right>A paragraph with the text <code>Hi</code>.</li>
+        <li>An error, because <code>false</code> isn't an element.</li>
+      </ul>
+      <p class="why">Children that are <code>false</code>, <code>null</code> or <code>undefined</code> are skipped, which makes "only if" children easy.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="foot-layers">
+  <p>
+    The football code is split into about thirty files in
+    <code>js/football/</code>, and they fall into three layers. The
+    build notes describe them like this:
+  </p>
+  <ul>
+    <li><strong>Rules</strong> (no page, no drawing): <code>rng.js</code>, <code>attributes.js</code>, <code>progression.js</code>, <code>rules.js</code>, <code>kick.js</code>, <code>passing.js</code>, <code>playbook.js</code>, <code>controls.js</code>, <code>league.js</code>, <code>sim.js</code> and friends.</li>
+    <li><strong>The live engine</strong> (still no page): <code>setup.js</code> lines the players up, <code>ai.js</code> moves them, <code>play.js</code> runs one play and <code>match.js</code> runs a whole game.</li>
+    <li><strong>The page</strong>: <code>render.js</code>, <code>figures.js</code> and <code>font.js</code> draw, <code>input.js</code> reads the keys, and the <code>screen-*.js</code> files build the screens.</li>
+  </ul>
+  <p>
+    Only the last layer ever touches <code>document</code>,
+    <code>window</code> or a canvas. Here is how <code>match.js</code>
+    introduces itself:
+  </p>
+  <script type="text/plain" data-file="js/football/match.js">
+    // A whole game: the coin toss, kickoffs, play calls, the snap, each live
+    // play, penalties, scores, the clock, quarters and overtime. DOM-free:
+    // the page feeds it input once a frame (update) and menu picks
+    // (menuInput), and draws whatever state it is in. Side 0 is the user's
+    // team, side 1 the computer's.
+  </script>
+
+  <h2>Why keep the page out?</h2>
+  <p>
+    Because then the whole game can run somewhere with no page at all.
+    Node.js (JavaScript outside the browser) can import
+    <code>match.js</code> and play entire games in a fraction of a second.
+    The game comes with three test files that do exactly that:
+  </p>
+  <script type="text/plain" data-file="js/football/rules.test.mjs">
+    import assert from "node:assert/strict";
+    import { describe, it } from "node:test";
+    import { applyScrimmage, downLabel, newGame, spotLabel } from "./rules.js";
+
+    const gs0 = () => ({ ...newGame(3, 0), ballOn: 30, poss: 0 });
+
+    describe("downs, scores and turnovers", () => {
+      it("moves the chains on a first down and counts downs otherwise", () => {
+        let out = applyScrimmage(gs0(), { endY: 36 });
+        assert.equal(out.outcome, "down");
+        assert.equal(out.gs.down, 2);
+        assert.equal(out.gs.toGo, 4);
+        out = applyScrimmage(out.gs, { endY: 41 });
+        assert.equal(out.outcome, "first");
+        assert.equal(downLabel(out.gs), "1ST & 10");
+        assert.equal(spotLabel(70), "OPP 30");
+      });
+    });
+  </script>
+  <ul>
+    <li><strong><code>node:test</code></strong> is Node's built-in test runner. <code>describe</code> groups tests and <code>it</code> is one test. Running <code>node --test js/football/*.test.mjs</code> runs all 41 of them.</li>
+    <li><strong><code>assert.equal(a, b)</code></strong> throws an error, failing the test, unless <code>a</code> and <code>b</code> are equal.</li>
+    <li><strong>The test reads like a story:</strong> start on your own 30 with first and ten, gain 6 yards, and it should be second and four. Gain 5 more and the chains move.</li>
+  </ul>
+  <p>
+    <code>match.test.mjs</code> goes further: a scripted "user" presses
+    buttons through the very same <code>update()</code> the page calls,
+    for whole games on every difficulty, and checks that the touchdowns,
+    kicks and safeties add up to the final score. Bugs that would take a
+    person a whole season to stumble into show up in seconds. That's the
+    reward for keeping the rules away from the page.
+  </p>
+
+  <div class="tip">
+    <strong>The labs in this tutorial work the same way.</strong> The
+    tests call your functions directly with made-up data, which is only
+    possible because those functions don't need a page to work.
+  </div>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Which layer is allowed to use <code>document</code>?</p>
+      <ul>
+        <li>The rules.</li>
+        <li>The live engine.</li>
+        <li data-right>The page code only.</li>
+      </ul>
+      <p class="why">Rules and engine are "DOM-free", so they also run in Node for the tests.</p>
+    </div>
+    <div class="q">
+      <p>What does <code>assert.equal(out.gs.down, 2)</code> do if the down is 3?</p>
+      <ul>
+        <li>Sets the down to 2.</li>
+        <li data-right>Throws an error, so that test fails.</li>
+        <li>Prints a warning and carries on.</li>
+      </ul>
+      <p class="why">An assertion is a check: when it's wrong, it throws, and the test runner reports the failure.</p>
+    </div>
+    <div class="q">
+      <p>How can the tests play a whole game without a person?</p>
+      <ul>
+        <li>They record a real player and replay the video.</li>
+        <li data-right>A scripted user feeds button presses into the same <code>update()</code> function the page uses.</li>
+        <li>They skip the live engine entirely.</li>
+      </ul>
+      <p class="why"><code>update(m, dt, controls)</code> doesn't care whether <code>controls</code> came from a keyboard or a test.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="foot-rng">
+  <p>
+    Football is full of chance: whether a block holds, how far off a throw
+    lands, whether the receiver hangs on. Most games just call
+    <code>Math.random()</code>. Homegrown Football uses its own random
+    number generator instead, because <code>Math.random()</code> has one
+    big weakness: you can't make it repeat itself.
+  </p>
+  <script type="text/plain" data-file="js/football/rng.js">
+    // Mulberry32: fast, good enough for games, and the same in every browser.
+    export function makeRng(seed = Date.now()) {
+      let a = Math.floor(seed) % 4294967296;
+      return () => {
+        a = (a + 0x6d2b79f5) % 4294967296;
+        let t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+  </script>
+
+  <h2>A seed and a closure</h2>
+  <ul>
+    <li><strong><code>makeRng</code> returns a function.</strong> Call it and you get a number from 0 up to (but not including) 1, just like <code>Math.random()</code>.</li>
+    <li><strong>The variable <code>a</code> lives on inside that function.</strong> This is a <em>closure</em>: the returned function remembers <code>a</code> and changes it on every call, so each call gives a new number.</li>
+    <li><strong>The starting value is the <em>seed</em>.</strong> Two generators made with the same seed give exactly the same numbers in the same order. The scrambling lines (<code>^</code>, <code>&gt;&gt;&gt;</code> and <code>Math.imul</code> work on the number's bits) only need to look random; you don't need to follow them.</li>
+  </ul>
+  <p>
+    Why does repeating matter? The league is built from a seed, so the
+    same seed always gives the same sixteen teams. And a test that fails
+    on seed 7 fails on seed 7 every time, so you can rerun it, find the
+    bug and check the fix. With <code>Math.random()</code> a rare bug
+    might never show up twice.
+  </p>
+
+  <h2>Passing the generator around</h2>
+  <p>
+    The rules never make their own generator. They take one as an
+    argument, usually called <code>rng</code>:
+  </p>
+  <script type="text/plain" data-file="js/football/rng.js">
+    export function pick(rng, list) {
+      return list[Math.floor(rng() * list.length)];
+    }
+
+    // Picks an index from a list of weights.
+    export function weighted(rng, weights) {
+      const total = weights.reduce((sum, w) => sum + Math.max(0, w), 0);
+      if (total <= 0) return 0;
+      let roll = rng() * total;
+      for (let i = 0; i < weights.length; i += 1) {
+        roll -= Math.max(0, weights[i]);
+        if (roll < 0) return i;
+      }
+      return weights.length - 1;
+    }
+
+    // A normally distributed number (mean 0, spread 1), Box-Muller.
+    export function gauss(rng) {
+      const u = Math.max(1e-9, rng());
+      const v = rng();
+      return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+    }
+  </script>
+  <ul>
+    <li><strong><code>weighted</code></strong> rolls a number up to the total weight, then walks the list taking each weight off until the roll drops below zero. A weight of 3 is three times as likely as a weight of 1. The computer's play calling uses this all the time.</li>
+    <li><strong><code>gauss</code></strong> gives a <em>bell curve</em> number: usually near 0, sometimes around 1 or -1, rarely beyond 2. That's perfect for how far a throw misses: most are close, a few are wild. A plain <code>rng()</code> would make a wild miss just as likely as a near one.</li>
+    <li><strong>Taking <code>rng</code> as an argument</strong> means a test can hand in a seeded generator, or even a fake one that returns exactly the numbers it wants.</li>
+  </ul>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Two generators are made with <code>makeRng(42)</code>. What do their first three calls return?</p>
+      <ul>
+        <li>Different numbers each time.</li>
+        <li data-right>The same three numbers, in the same order.</li>
+        <li>42, 43 and 44.</li>
+      </ul>
+      <p class="why">The seed fixes the whole sequence. That's what makes simulated games and tests repeatable.</p>
+    </div>
+    <div class="q">
+      <p>With <code>weighted(rng, [1, 3])</code>, how often is index 1 picked?</p>
+      <ul>
+        <li>Half the time.</li>
+        <li data-right>About three times in four.</li>
+        <li>Always, because 3 is bigger.</li>
+      </ul>
+      <p class="why">The total is 4 and index 1 owns 3 of it, so about 75% of rolls land there.</p>
+    </div>
+    <div class="q">
+      <p>Why does a throw's miss use <code>gauss</code> rather than <code>rng()</code>?</p>
+      <ul>
+        <li>It's faster.</li>
+        <li data-right>Small misses should be common and huge misses rare, which is what a bell curve gives.</li>
+        <li>So every throw misses by the same amount.</li>
+      </ul>
+      <p class="why"><code>rng()</code> is flat: every value is equally likely. <code>gauss</code> bunches values near the middle.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="foot-rules">
+  <p>
+    American football has a lot of rules, and <code>rules.js</code> holds
+    them all without a single player or pixel in sight. Everything it
+    needs to know about the game is in one plain object, the <em>game
+    situation</em>, or <code>gs</code> for short:
+  </p>
+  <script type="text/plain" data-file="js/football/rules.js">
+    // Spots are yards from the goal line of the team with the ball (0 is its
+    // own goal line, 100 the one it is attacking). Side 0 and side 1 are the
+    // two teams in the match (side 0 is the user's).
+    export function newGame(quarterMinutes, receiver) {
+      const quarterSec = quarterMinutes * 60;
+      return {
+        ballOn: 25,
+        ballX: 0,
+        clock: quarterSec,
+        conversion: false,
+        down: 1,
+        over: false,
+        pendingRunoff: 0,
+        poss: receiver,
+        quarter: 1,
+        quarterMinutes,
+        quarterSec,
+        receivedFirst: receiver,
+        score: [0, 0],
+        timeouts: [3, 3],
+        toGo: 10,
+        warned: false,
+      };
+    }
+  </script>
+  <ul>
+    <li><strong>Only numbers, booleans and arrays.</strong> No functions, no canvas, no players. That makes it easy to save, easy to copy and easy to write tests with.</li>
+    <li><strong><code>ballOn</code> is measured from the attacking team's point of view.</strong> 25 means "my own 25-yard line" and 100 is the goal line they're attacking. When possession changes, the spot flips to <code>100 - ballOn</code>. One measuring system serves both teams.</li>
+    <li><strong>Pairs are arrays indexed by side:</strong> <code>score[0]</code> is the user's score, <code>timeouts[1]</code> the computer's timeouts.</li>
+  </ul>
+
+  <h2>Copy, change, return</h2>
+  <p>
+    The heart of <code>rules.js</code> is <code>applyScrimmage</code>,
+    which takes the situation <em>before</em> a play and what happened,
+    and works out the situation after it:
+  </p>
+  <script type="text/plain" data-file="js/football/rules.js">
+    export function copy(gs) {
+      return { ...gs, score: [...gs.score], timeouts: [...gs.timeouts] };
+    }
+
+    export function applyScrimmage(before, res) {
+      const gs = copy(before);
+      const off = gs.poss;
+      const los = gs.ballOn;
+      // ... two-point tries, touchdowns and turnovers come first ...
+      if (res.safety || (!res.incomplete && res.endY <= 0)) {
+        gs.score[1 - off] += 2;
+        return { gs, outcome: "safety", points: 2, scorer: 1 - off };
+      }
+      const newOn = res.incomplete || res.spike ? los : clamp(Math.round(res.endY), 1, 99);
+      if (newOn >= los + gs.toGo) {
+        firstDown(gs, newOn);
+        return { gs, outcome: "first", points: 0, scorer: null };
+      }
+      gs.toGo = los + gs.toGo - newOn;
+      gs.ballOn = newOn;
+      gs.down += 1;
+      if (gs.down > 4) {
+        flip(gs, 100 - newOn);
+        return { gs, outcome: "downs", points: 0, scorer: null };
+      }
+      return { gs, outcome: "down", points: 0, scorer: null };
+    }
+  </script>
+  <ul>
+    <li><strong><code>copy</code> first.</strong> <code>{ ...gs }</code> copies the top level, but <code>score</code> and <code>timeouts</code> are arrays, and a spread copy would share them with the original. So they're copied too. After this line, changing <code>gs</code> can't change <code>before</code>.</li>
+    <li><strong>Early returns</strong> handle each outcome in turn. The order matters: a touchdown is checked before a first down, because a 60-yard touchdown is also more than 10 yards.</li>
+    <li><strong>The distance to go</strong> is <code>los + toGo - newOn</code>: where the first-down marker is, minus where the ball is now. On 2nd and 4 from the 36 (marker at the 40), a gain to the 38 leaves 3rd and 2.</li>
+    <li><strong>Every return says what happened</strong> as well as the new situation: an <code>outcome</code> word, the <code>points</code> and who scored. The match uses the outcome to pick the banner ("FIRST DOWN!") and the sound.</li>
+  </ul>
+
+  <h2>Why not just change it?</h2>
+  <p>
+    Because the old situation is still useful. Penalties need it: when a
+    defender holds, the offence can <em>accept</em> the penalty or
+    <em>decline</em> it and keep the result of the play. The game works
+    out both situations and compares them:
+  </p>
+  <script type="text/plain" data-file="js/football/rules.js">
+    // How good a situation is for `side` (rough, for accept or decline).
+    export function stateValue(gs, side) {
+      const lead = gs.score[side] - gs.score[1 - side];
+      const field = gs.ballOn - (gs.down - 1) * 6 - gs.toGo * 0.8;
+      return lead * 12 + (gs.poss === side ? field : -field - 20);
+    }
+
+    // The computer accepts a penalty when that leaves it better off.
+    export function aiAccepts(acceptedGs, declinedGs, chooser) {
+      return stateValue(acceptedGs, chooser) >= stateValue(declinedGs, chooser);
+    }
+  </script>
+  <p>
+    If <code>applyScrimmage</code> had changed the situation in place,
+    there would be no "before" left to build the other option from.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Why does <code>copy</code> spread <code>score</code> into a new array as well as the object?</p>
+      <ul>
+        <li>To sort the scores.</li>
+        <li data-right>A spread copy of the object would still share the same <code>score</code> array, so changing one would change both.</li>
+        <li>Arrays can't be inside objects.</li>
+      </ul>
+      <p class="why"><code>{ ...gs }</code> is a <em>shallow</em> copy: inner arrays and objects are shared until you copy them too.</p>
+    </div>
+    <div class="q">
+      <p>It's 3rd and 7 on your own 40. The play gains 9 yards. What's the outcome?</p>
+      <ul>
+        <li><code>"down"</code>: 4th and 1.</li>
+        <li data-right><code>"first"</code>: 1st and 10 on your 49.</li>
+        <li><code>"downs"</code>: the other team takes over.</li>
+      </ul>
+      <p class="why">The marker is at 47 and the ball ends on 49, so <code>newOn &gt;= los + toGo</code>.</p>
+    </div>
+    <div class="q">
+      <p>The ball is on the offence's own 30 when they turn it over on downs. Where does the other team start?</p>
+      <ul>
+        <li>Their own 30.</li>
+        <li data-right>Their own 70 (100 - 30), deep in the first team's half.</li>
+        <li>Their own 25.</li>
+      </ul>
+      <p class="why">Spots are always counted from the team with the ball, so a change of possession flips the spot.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="foot-clock">
+  <p>
+    A football game is four quarters long, and the clock is one of the
+    trickiest parts of the rules. It stops on some plays and keeps
+    running on others, there's a warning near the end of each half, and
+    a tied game goes to overtime. All of it lives in small functions in
+    <code>rules.js</code>, each taking a situation and returning a new
+    one.
+  </p>
+
+  <h2>Showing the time</h2>
+  <script type="text/plain" data-file="js/football/rules.js">
+    export function clockLabel(seconds) {
+      const s = Math.max(0, Math.ceil(seconds));
+      return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    }
+  </script>
+  <ul>
+    <li><strong><code>Math.ceil</code></strong> rounds up, so 0.4 seconds left still shows <code>0:01</code>. The clock only reads <code>0:00</code> when the time has really gone.</li>
+    <li><strong><code>Math.floor(s / 60)</code></strong> is the whole minutes and <strong><code>s % 60</code></strong> the seconds left over: 125 seconds is 2 minutes and 5 seconds.</li>
+    <li><strong><code>padStart(2, "0")</code></strong> adds a 0 to the front until the string is two characters long, so it's <code>2:05</code> rather than <code>2:5</code>.</li>
+  </ul>
+
+  <h2>Running the clock</h2>
+  <script type="text/plain" data-file="js/football/rules.js">
+    // The two-minute warning: at 2:00 with long quarters, earlier in the
+    // quarter (1:00) for short ones so it still means something.
+    export function warningAt(quarterSec) {
+      return quarterSec >= 300 ? 120 : 60;
+    }
+
+    // Runs the game clock down `seconds`. Stops at the two-minute warning.
+    // Returns { gs, warning, expired }.
+    export function runClock(before, seconds) {
+      const gs = copy(before);
+      let warning = false;
+      const at = warningAt(gs.quarterSec);
+      const warnQuarter = gs.quarter === 2 || gs.quarter === 4;
+      if (warnQuarter && !gs.warned && gs.clock > at && gs.clock - seconds <= at) {
+        gs.clock = at;
+        gs.warned = true;
+        warning = true;
+        return { expired: false, gs, warning };
+      }
+      gs.clock = Math.max(0, gs.clock - seconds);
+      return { expired: gs.clock <= 0, gs, warning };
+    }
+  </script>
+  <p>
+    The warning check is a <em>crossing</em> test: the clock was above the
+    warning time before (<code>gs.clock &gt; at</code>) and would be at or
+    below it after (<code>gs.clock - seconds &lt;= at</code>). Only then
+    does the clock stop exactly on the warning. Checking
+    <code>gs.clock === 120</code> wouldn't work, because the clock jumps
+    several seconds at a time and might never land on exactly 120. The
+    <code>warned</code> flag makes sure it happens once a half.
+  </p>
+  <p>
+    The game also respects the player's time. Quarters are only 3
+    minutes by default, and a real game's 40 seconds between plays would
+    eat a quarter in a few snaps. So a running clock loses a shorter,
+    "accelerated" amount between plays, scaled to the quarter length:
+  </p>
+  <script type="text/plain" data-file="js/football/rules.js">
+    export const runoffBy = { 2: 9, 3: 13, 5: 20, 8: 28 };
+
+    export function runoffFor(quarterMinutes) {
+      return runoffBy[quarterMinutes] ?? Math.round(quarterMinutes * 4.2);
+    }
+
+    // Did this result stop the clock?
+    export function clockStops(res, outcome) {
+      if (res.kneel) return false;
+      if (res.incomplete || res.outOfBounds || res.spike) return true;
+      return ["td", "pick6", "safety", "turnover", "downs", "conversion"].includes(outcome);
+    }
+  </script>
+  <p>
+    <code>runoffBy[quarterMinutes] ?? ...</code> looks the answer up in a
+    table and only works it out if it's missing: <code>??</code> gives
+    the right-hand side when the left is <code>undefined</code> or
+    <code>null</code>.
+  </p>
+
+  <h2>Quarters, halves and overtime</h2>
+  <script type="text/plain" data-file="js/football/rules.js">
+    export function nextQuarter(before, coin = 0) {
+      const gs = copy(before);
+      gs.pendingRunoff = 0;
+      gs.warned = false;
+      if (gs.quarter === 1 || gs.quarter === 3) {
+        gs.quarter += 1;
+        gs.clock = gs.quarterSec;
+        return { event: "quarter", gs };
+      }
+      if (gs.quarter === 2) {
+        gs.quarter = 3;
+        gs.clock = gs.quarterSec;
+        gs.timeouts = [3, 3];
+        // The team that received first kicks off the second half.
+        gs.poss = gs.receivedFirst;
+        return { event: "half", gs, kicker: gs.receivedFirst };
+      }
+      if (gs.score[0] !== gs.score[1]) {
+        gs.over = true;
+        return { event: "final", gs };
+      }
+      gs.quarter += 1;
+      gs.clock = gs.quarterSec;
+      gs.timeouts = [2, 2];
+      gs.poss = coin;
+      return { event: "overtime", gs, kicker: coin };
+    }
+
+    // Overtime is sudden death: any score ends it.
+    export function suddenDeath(gs) {
+      return gs.quarter >= 5 && gs.score[0] !== gs.score[1];
+    }
+  </script>
+  <ul>
+    <li><strong>One function, four answers.</strong> The <code>event</code> tells the match what kind of break this is, so it can show "HALFTIME" or "OVERTIME" and set up the right kickoff.</li>
+    <li><strong>The coin is an argument.</strong> Overtime needs a coin toss, but <code>nextQuarter</code> doesn't flip it. The match passes in a 0 or 1 from its own <code>rng</code>, so the rules stay predictable and a test can choose the coin.</li>
+    <li><strong>Overtime is just quarter 5</strong> (then 6, and so on), and <code>suddenDeath</code> ends it the moment the scores differ. A tied fifth quarter rolls into a sixth through the same code.</li>
+  </ul>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>What does <code>clockLabel(65.2)</code> return?</p>
+      <ul>
+        <li><code>1:5</code></li>
+        <li><code>1:05</code></li>
+        <li data-right><code>1:06</code></li>
+      </ul>
+      <p class="why"><code>Math.ceil(65.2)</code> is 66: one minute and six seconds, padded to <code>06</code>.</p>
+    </div>
+    <div class="q">
+      <p>In a 3-minute quarter (warning at 1:00) the clock is on 1:08 and 13 seconds run off. What happens?</p>
+      <ul>
+        <li>The clock shows 0:55.</li>
+        <li data-right>The clock stops on 1:00 for the warning.</li>
+        <li>Nothing, because 1:08 isn't exactly 1:00.</li>
+      </ul>
+      <p class="why">68 is above 60 and 68 - 13 = 55 is at or below it, so the crossing test fires.</p>
+    </div>
+    <div class="q">
+      <p>Why does <code>nextQuarter</code> take <code>coin</code> instead of tossing it?</p>
+      <ul>
+        <li>JavaScript can't make random numbers in that file.</li>
+        <li data-right>So the rules stay predictable: the caller chooses the coin, and tests can pick either side.</li>
+        <li>Because overtime never happens.</li>
+      </ul>
+      <p class="why">Randomness comes in from outside, through arguments, which keeps the rules easy to test.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="foot-playbook">
+  <p>
+    The game has 26 offensive plays and 14 defensive calls. None of them
+    is a function. They're all <strong>data</strong> in
+    <code>playbook.js</code>, and one set of code reads that data to line
+    players up, send them on their routes and draw the play cards.
+  </p>
+
+  <h2>Formations</h2>
+  <script type="text/plain" data-file="js/football/playbook.js">
+    // Field frame for alignments and routes: x is across the field (positive
+    // to the offence's right), y is downfield (positive away from the
+    // offence's own goal). Alignments are offsets from the ball.
+    const line = { C: [0, -0.6], LG: [-2.1, -0.7], LT: [-4.2, -0.8], RG: [2.1, -0.7], RT: [4.2, -0.8] };
+
+    export const formations = {
+      iform: {
+        label: "I-Form",
+        spots: { ...line, FB: [0, -4.2], HB: [0, -7], QB: [0, -1.2], TE: [6.3, -0.9], X: [-19, -0.8], Z: [17, -1.6] },
+        use: { FB: "FB" },
+      },
+      shotgun: {
+        label: "Shotgun",
+        spots: { ...line, HB: [1.8, -5], QB: [0, -5], SLOT: [-12, -1.6], TE: [6.3, -0.9], X: [-21, -0.8], Z: [19, -1.6] },
+      },
+      // ...
+    };
+  </script>
+  <ul>
+    <li><strong>Every spot is <code>[x, y]</code> in yards from the ball.</strong> The quarterback in shotgun stands 5 yards back (<code>[0, -5]</code>); under centre he's right behind the centre (<code>[0, -1.2]</code>).</li>
+    <li><strong><code>...line</code> shares the offensive line</strong> between every formation. Change one number there and all four formations change together.</li>
+    <li><strong>Roles, not people.</strong> <code>X</code>, <code>Z</code> and <code>SLOT</code> are jobs. A separate function, <code>roleSlot</code>, says which roster player fills each job (<code>X</code> is your first wide receiver, <code>WR1</code>).</li>
+  </ul>
+
+  <h2>Routes as waypoints</h2>
+  <script type="text/plain" data-file="js/football/playbook.js">
+    // Routes as waypoints [out, down]: "out" is towards the receiver's own
+    // sideline, "down" is downfield, both from where he lines up. `stop`
+    // routes settle at the last point; the rest keep going the last way.
+    export const routes = {
+      curl: { label: "Curl", pts: [[0, 12], [-1, 9]], stop: true },
+      go: { label: "Go", pts: [[0, 45]] },
+      out: { label: "Out", pts: [[0, 10], [8, 10]] },
+      post: { label: "Post", pts: [[0, 11], [-8, 28]] },
+      slant: { label: "Slant", pts: [[0, 2], [-7, 9]] },
+      // ...
+    };
+
+    export const offPlays = [
+      { form: "shotgun", id: "sg-slantflat", name: "Slant Flat", routes: { HB: "flat", SLOT: "slant", TE: "flat", X: "slant", Z: "slant" }, type: "pass" },
+      { form: "iform", hole: 2, id: "if-power", name: "Power Lead", routes: {}, type: "run" },
+      // ...
+    ];
+  </script>
+  <p>
+    A <em>post</em> is "run 11 yards straight up, then cut 8 yards inside
+    while going 17 more yards deep". A whole play is just a formation and
+    a route name for each receiver, and a run play has a <code>hole</code>:
+    how far left or right of the ball the back aims.
+  </p>
+  <p>
+    The clever part is <strong>"out" and "in"</strong>. A receiver on the
+    left and one on the right running the same slant should both cut
+    towards the middle. So routes don't say "left" or "right"; they say
+    "towards your own sideline". The code turns that into real
+    coordinates:
+  </p>
+  <script type="text/plain" data-file="js/football/setup.js">
+    // Points of a route in the field frame, from where the runner lines up.
+    export function routePoints(name, x0, y0, ballX) {
+      const route = routes[name];
+      if (!route) return [];
+      const outSign = x0 >= ballX ? 1 : -1;
+      return route.pts.map(([o, d]) => ({ x: clamp(x0 + o * outSign, -half + 1, half - 1), y: y0 + d }));
+    }
+  </script>
+  <ul>
+    <li><strong><code>outSign</code></strong> is 1 for a receiver right of the ball and -1 for one on the left. Multiplying the "out" number by it <em>mirrors</em> the route for the left side.</li>
+    <li><strong><code>[o, d]</code> in the arrow function's parameters</strong> unpacks each waypoint pair straight into two names (array destructuring).</li>
+    <li><strong><code>clamp</code></strong> keeps every point a yard inside the sideline, so no route runs off the field.</li>
+  </ul>
+
+  <h2>Defence is data too</h2>
+  <script type="text/plain" data-file="js/football/playbook.js">
+    export const zones = {
+      deepL: [-15, 17], deepM: [0, 19], deepR: [15, 17],
+      flatL: [-17, 4], flatR: [17, 4],
+      hookL: [-8, 8], hookM: [0, 9], hookR: [8, 8],
+      // ...
+    };
+
+    const rush4 = { DT1: "rush", DT2: "rush", LE: "rush", RE: "rush" };
+    export const defPlays = [
+      { group: "base", id: "c3", jobs: { ...rush4, CB1: "deepL", CB2: "deepR", FS: "deepM", MLB: "hookL", SLB: "hookR", SS: "flatR", WLB: "flatL" }, name: "Cover 3 Zone" },
+      { group: "base", id: "c1", jobs: { ...rush4, CB1: "man", CB2: "man", FS: "deepM", MLB: "spy", SLB: "man", SS: "man", WLB: "man" }, name: "Cover 1 Man" },
+      // ...
+    ];
+  </script>
+  <p>
+    Each defender gets a job: a zone to guard, <code>"man"</code> to follow
+    a receiver, <code>"rush"</code> to chase the quarterback, or
+    <code>"spy"</code> to shadow him. Adding a new coverage means adding
+    one line of data; the movement code from the next lessons already
+    knows how to play every job.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>A receiver lines up at <code>x = -20</code> (left of the ball at 0) and runs an <em>out</em>, <code>[8, 10]</code>. Where is that point?</p>
+      <ul>
+        <li><code>x = -12</code>, towards the middle.</li>
+        <li data-right><code>x = -28</code> before clamping, towards the left sideline.</li>
+        <li><code>x = 8</code>.</li>
+      </ul>
+      <p class="why">He's left of the ball, so <code>outSign</code> is -1: -20 + 8 × -1 = -28, which <code>clamp</code> then pulls back inside the sideline.</p>
+    </div>
+    <div class="q">
+      <p>Why does every formation start with <code>...line</code>?</p>
+      <ul>
+        <li data-right>So the five linemen's spots are written once and shared by every formation.</li>
+        <li>Because the spread operator makes the line faster.</li>
+        <li>To hide the linemen.</li>
+      </ul>
+      <p class="why">Spreading one object into another copies its keys in, so shared data lives in one place.</p>
+    </div>
+    <div class="q">
+      <p>What would it take to add a new defensive coverage?</p>
+      <ul>
+        <li>A new function for every defender.</li>
+        <li data-right>A new entry in <code>defPlays</code> with a job for each defender.</li>
+        <li>A new HTML page.</li>
+      </ul>
+      <p class="why">The coverage is data; the code that plays zones, man, rush and spy jobs already exists.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="foot-controls">
+  <p>
+    Homegrown Football has 22 actions, from "snap the ball" to "throw to
+    receiver 4", and every one can be moved to a different key or gamepad
+    button. The code never asks "is Space down?". It asks "is the snap
+    action held?", and a table of <strong>bindings</strong> says which
+    key that is.
+  </p>
+  <script type="text/plain" data-file="js/football/controls.js">
+    export const actions = [
+      { group: "all", id: "up", label: "Move up / menu up" },
+      { group: "all", id: "pause", label: "Pause" },
+      { group: "menu", id: "confirm", label: "Menu: pick" },
+      { group: "presnap", id: "snap", label: "Before the snap: snap the ball" },
+      { group: "play", id: "rec1", label: "Throw to receiver 1 (tap bullet, hold lob)" },
+      { group: "play", id: "sprint", label: "Sprint / scramble" },
+      { group: "kick", id: "kick", label: "Kick meter: start / set power / set accuracy" },
+      // ...
+    ];
+
+    export const defaultKeyboard = {
+      kick: "Space",
+      pause: "Escape",
+      rec1: "Digit1",
+      snap: "Space",
+      sprint: "ShiftLeft",
+      up: "KeyW",
+      // ...
+    };
+  </script>
+  <ul>
+    <li><strong>Keys are <code>KeyboardEvent.code</code> values</strong> like <code>"KeyW"</code> and <code>"Digit1"</code>. A code names the physical key, so W stays in the same place on a French keyboard where it types Z.</li>
+    <li><strong><code>snap</code> and <code>kick</code> are both Space.</strong> That's fine: you never snap and kick at the same moment. The <code>group</code> says which screen an action belongs to.</li>
+  </ul>
+
+  <h2>Swapping instead of doubling up</h2>
+  <script type="text/plain" data-file="js/football/controls.js">
+    // True when two actions can't share a key.
+    export function clashes(a, b) {
+      const ga = groupOf[a];
+      const gb = groupOf[b];
+      return ga === "all" || gb === "all" || ga === gb;
+    }
+
+    // Binds `code` to `action` on `device` ("keyboard" or "pad"). If another
+    // action that clashes with it had that code, the two swap.
+    export function remap(bindings, device, action, code) {
+      const set = { ...bindings[device] };
+      const old = set[action];
+      for (const id of Object.keys(set)) {
+        if (id !== action && set[id] === code && clashes(id, action)) set[id] = old;
+      }
+      set[action] = code;
+      return { ...bindings, [device]: set };
+    }
+  </script>
+  <p>
+    Say you move <em>sprint</em> to the 1 key. Receiver 1 already uses 1
+    and is in the same <code>"play"</code> group, so it takes sprint's old
+    key, Left Shift. Nothing ends up with two jobs on one screen, and
+    nothing ends up with no key at all. <code>[device]: set</code> is a
+    <em>computed key</em>: the object gets a key named by whatever
+    <code>device</code> holds.
+  </p>
+
+  <h2>Held, pressed and released</h2>
+  <p>
+    <code>input.js</code> listens for key events, but the game doesn't
+    react to them straight away. Once a frame, it asks for a snapshot:
+  </p>
+  <script type="text/plain" data-file="js/football/input.js">
+    frame() {
+      const bindings = getBindings();
+      const held = padHeld(bindings, pad());
+      for (const code of new Set([...keys, ...taps])) {
+        for (const id of actionsForKey(bindings, code)) held.add(id);
+        if (arrows[code]) held.add(arrows[code]);
+      }
+      taps.clear();
+      const pressed = new Set([...held].filter((id) => !prev.has(id)));
+      const released = new Set([...prev].filter((id) => !held.has(id)));
+      prev = held;
+      return { held, move: moveVector(held), pressed, released };
+    },
+  </script>
+  <ul>
+    <li><strong><code>held</code></strong> is every action whose key (or pad button) is down right now.</li>
+    <li><strong><code>pressed</code></strong> is what's held now but wasn't last frame: the moment a key goes down. Snapping the ball uses <code>pressed</code>, so holding Space doesn't snap every frame.</li>
+    <li><strong><code>released</code></strong> is the opposite. Passing needs it: tap a receiver's key for a hard bullet, hold it for a soft lob, and the throw goes when you let go.</li>
+    <li><strong><code>taps</code></strong> remembers keys pressed since the last frame, so a tap so quick it's let go before the next frame still counts.</li>
+    <li><strong>Gamepads</strong> are read the same way through <code>padHeld</code>, so the rest of the game never knows or cares which device you used.</li>
+  </ul>
+  <script type="text/plain" data-file="js/football/controls.js">
+    // A movement vector from the held direction actions.
+    export function moveVector(held) {
+      let x = 0;
+      let y = 0;
+      if (held.has("left")) x -= 1;
+      if (held.has("right")) x += 1;
+      if (held.has("up")) y -= 1;
+      if (held.has("down")) y += 1;
+      const len = Math.hypot(x, y);
+      return len ? { x: x / len, y: y / len } : { x: 0, y: 0 };
+    }
+  </script>
+  <p>
+    Dividing by the length makes the vector one unit long, so running
+    diagonally (up and right together) isn't 41% faster than running
+    straight. The check <code>len ? ... : ...</code> avoids dividing by
+    zero when nothing is held.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>You bind <em>pause</em> (group <code>"all"</code>) to the 1 key. What happens to receiver 1?</p>
+      <ul>
+        <li>Nothing: they're in different groups.</li>
+        <li data-right>It swaps onto pause's old key, because an <code>"all"</code> action clashes with everything.</li>
+        <li>It's left with no key.</li>
+      </ul>
+      <p class="why">Pause works on every screen, so it can't share a key with anything.</p>
+    </div>
+    <div class="q">
+      <p>Why does snapping the ball check <code>pressed</code> rather than <code>held</code>?</p>
+      <ul>
+        <li data-right>So one press snaps once, instead of every frame the key stays down.</li>
+        <li>Because Space can't be held.</li>
+        <li><code>held</code> only works for gamepads.</li>
+      </ul>
+      <p class="why"><code>pressed</code> is only true on the first frame of a press.</p>
+    </div>
+    <div class="q">
+      <p>What does <code>moveVector</code> return when up and right are both held?</p>
+      <ul>
+        <li><code>{ x: 1, y: -1 }</code></li>
+        <li data-right>About <code>{ x: 0.71, y: -0.71 }</code>.</li>
+        <li><code>{ x: 0, y: 0 }</code></li>
+      </ul>
+      <p class="why">The length of (1, -1) is about 1.41, and dividing by it gives a vector of length 1.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="foot-loop">
+  <p>
+    The game screen runs a <code>requestAnimationFrame</code> loop, like
+    every canvas game in the arcade. What's different is how little the
+    loop does itself. It reads the controls, hands everything to the
+    match, plays any sounds the match asks for, and draws:
+  </p>
+  <script type="text/plain" data-file="js/football/screen-game.js">
+    function frame(now) {
+      if (running !== runId || quit) {
+        window.removeEventListener("keydown", onKey);
+        return;
+      }
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const controls = input.frame();
+      if (controls.pressed.has("pause") && !m.over) setPaused(!paused);
+      if (!paused) {
+        update(m, dt, controls);
+        for (const ev of m.events) {
+          if (sounds[ev.type]) playSound(sounds[ev.type]);
+          if (ev.type === "td" || ev.type === "good") m.roar = 2.5;
+          if (ev.type === "msg") m.flashes.push({ t: 1.3, text: ev.text });
+        }
+      }
+      // ... move the camera ...
+      render(ctx, m, keysFor(app, Boolean(input.pad())));
+      requestAnimationFrame(frame);
+    }
+  </script>
+  <ul>
+    <li><strong><code>dt</code> is capped at 0.05 seconds.</strong> If you switch tabs for a minute, the game doesn't try to catch up a whole minute in one frame.</li>
+    <li><strong><code>running !== runId</code></strong> stops an old loop. Each game gets a fresh empty object as its <code>runId</code>; start a new game and the old loop sees it's no longer the running one and quietly ends.</li>
+    <li><strong>Events, not sounds.</strong> The match can't play sounds (it's DOM-free and runs in Node). Instead it pushes little messages like <code>{ type: "whistle" }</code> onto <code>m.events</code>, and the page decides what each one sounds like. The tests simply ignore them.</li>
+  </ul>
+
+  <h2>A match is a state machine</h2>
+  <p>
+    A football game keeps changing what the player is doing: watching a
+    banner, choosing a play, standing over the ball, playing it, or
+    working a kick meter. <code>m.phase</code> names which, and
+    <code>update</code> does something different for each:
+  </p>
+  <script type="text/plain" data-file="js/football/match.js">
+    export function update(m, dt, controls) {
+      m.events = [];
+      const c = controls ?? { held: new Set(), move: { x: 0, y: 0 }, pressed: new Set(), released: new Set() };
+      if (m.over) return;
+      switch (m.phase) {
+        case "intro":
+        case "banner":
+          m.timer -= dt;
+          if (m.timer <= 0 || c.pressed.has("confirm") || c.pressed.has("snap")) {
+            const after = m.after;
+            m.after = null;
+            m.phase = "wait";
+            if (after) after();
+            else advance(m);
+          }
+          return;
+        case "menu":
+          for (const a of ["up", "down", "left", "right", "confirm", "back", "repeat"]) {
+            if (c.pressed.has(a)) menuInput(m, a);
+          }
+          return;
+        case "meter": ...
+        case "presnap":
+          presnapUpdate(m, dt, c);
+          return;
+        case "live":
+          liveUpdate(m, dt, c);
+          return;
+        default:
+      }
+    }
+  </script>
+  <ul>
+    <li><strong>Banners count down</strong> and then run <code>m.after</code>, a function saved for later. "TOUCHDOWN!" can be followed by the extra point, and "FIRST DOWN" by the next play call, without the banner code knowing anything about either.</li>
+    <li><strong><code>case "intro":</code> with no body</strong> falls through into <code>case "banner":</code>, so both share the same code.</li>
+    <li><strong><code>controls ?? {...}</code></strong> lets the tests call <code>update</code> with no controls at all.</li>
+  </ul>
+
+  <h2>Small, steady steps</h2>
+  <p>
+    During a live play, the frame's <code>dt</code> is cut into slices no
+    bigger than 1/60 of a second:
+  </p>
+  <script type="text/plain" data-file="js/football/play.js">
+    export function stepPlay(p, dt, input) {
+      let left = dt;
+      while (left > 1e-6 && !p.done) {
+        const h = Math.min(left, 1 / 60);
+        tick(p, h, input);
+        left -= h;
+        // A tap counts once.
+        if (input) input = { ...input, pressed: new Set(), released: new Set() };
+      }
+    }
+  </script>
+  <p>
+    This keeps the play the same on every computer. Two players a yard
+    apart might pass straight through each other in one big 0.05-second
+    jump, but never in three small ones. It's also how "hold to speed
+    up" works: the match calls <code>stepPlay(p, dt * 3, ...)</code>, and
+    the loop simply takes three times as many small steps. After the
+    first slice, <code>pressed</code> and <code>released</code> are
+    emptied, so one key press can't throw the ball three times.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Why does <code>match.js</code> push <code>{ type: "whistle" }</code> instead of playing a sound?</p>
+      <ul>
+        <li>Sounds are too slow.</li>
+        <li data-right>It's DOM-free: the page turns events into sounds, and the tests can ignore them.</li>
+        <li>So the whistle plays twice.</li>
+      </ul>
+      <p class="why">Keeping sound out of the match keeps it runnable in Node.</p>
+    </div>
+    <div class="q">
+      <p>A frame's <code>dt</code> is 0.05 and the player is holding speed-up (×3). How many ticks run?</p>
+      <ul>
+        <li>1</li>
+        <li>3</li>
+        <li data-right>9 (0.15 seconds in slices of 1/60)</li>
+      </ul>
+      <p class="why"><code>stepPlay</code> gets 0.15 seconds and cuts it into ticks no bigger than 1/60 of a second: 9 of them.</p>
+    </div>
+    <div class="q">
+      <p>What is <code>m.after</code> for?</p>
+      <ul>
+        <li>The time left on the banner.</li>
+        <li data-right>A function to run once the banner finishes, such as setting up the next play.</li>
+        <li>The score after the play.</li>
+      </ul>
+      <p class="why">Storing a function to call later lets any banner lead on to anything.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="foot-movement">
+  <p>
+    Twenty-two players move at once during a play, and every one of them
+    moves through the same two small functions. The AI decides where a
+    player <em>wants</em> to go; <code>seek</code> turns that into the
+    velocity he'd like, and <code>integrate</code> moves him there as
+    fast as his legs allow.
+  </p>
+  <script type="text/plain" data-file="js/football/ai.js">
+    // Sets the velocity a player wants, to run at a point. `factor` scales
+    // his top speed. Returns how far away the point is.
+    export function seek(e, tx, ty, factor = 1) {
+      const dx = tx - e.x;
+      const dy = ty - e.y;
+      const d = Math.hypot(dx, dy);
+      const max = e.speed * factor * (e.slow > 0 ? 0.55 : 1);
+      if (d < 0.05) {
+        e.dvx = 0;
+        e.dvy = 0;
+        return d;
+      }
+      const sp = Math.min(max, d * 5);
+      e.dvx = (dx / d) * sp;
+      e.dvy = (dy / d) * sp;
+      return d;
+    }
+  </script>
+  <ul>
+    <li><strong><code>dx / d</code> and <code>dy / d</code></strong> make a one-unit arrow pointing at the target. Multiplying by a speed gives the velocity.</li>
+    <li><strong><code>Math.min(max, d * 5)</code></strong> slows the player as he arrives. Far away, he runs flat out; half a yard away, he jogs. Without it he'd overshoot and wobble back and forth around the spot.</li>
+    <li><strong><code>e.dvx</code> and <code>e.dvy</code></strong> are only what he <em>wants</em>. Nothing has moved yet.</li>
+  </ul>
+
+  <h2>Acceleration</h2>
+  <script type="text/plain" data-file="js/football/ai.js">
+    // Moves a player towards his wanted velocity, limited by acceleration.
+    export function integrate(e, h) {
+      const ax = e.dvx - e.vx;
+      const ay = e.dvy - e.vy;
+      const a = Math.hypot(ax, ay);
+      const maxA = e.accel * h * (e.down > 0 ? 3 : 1);
+      if (a > maxA) {
+        e.vx += (ax / a) * maxA;
+        e.vy += (ay / a) * maxA;
+      } else {
+        e.vx = e.dvx;
+        e.vy = e.dvy;
+      }
+      e.x += e.vx * h;
+      e.y += e.vy * h;
+      const sp = Math.hypot(e.vx, e.vy);
+      if (sp > 0.4) e.face = Math.atan2(e.vx, e.vy);
+      e.run += sp * h;
+      // ... count down stun and slow timers ...
+    }
+  </script>
+  <p>
+    The difference between the velocity he wants and the one he has is
+    how much he needs to change. If that's more than his acceleration
+    allows in this tick, he only changes by the allowed amount, in the
+    right direction. So a receiver who cuts sharply on a slant really
+    does slow and turn, and a defender who bit on a fake can't instantly
+    reverse. <code>accel</code> comes from the player's Agility rating,
+    so agile players cut sharper.
+  </p>
+  <p>
+    The last lines feed the drawing: <code>face</code> is the direction
+    he's facing (so the right sprite is used) and <code>run</code> adds up
+    distance travelled, which picks the frame of his running animation.
+    His legs move in step with how far he's actually gone.
+  </p>
+
+  <h2>Aiming ahead</h2>
+  <p>
+    A defender chasing a runner shouldn't run at where the runner
+    <em>is</em>, or he'll trail behind him all the way to the end zone.
+    He runs at where the runner <em>will be</em>:
+  </p>
+  <script type="text/plain" data-file="js/football/ai.js">
+    // The point a defender aims at to cut off a moving player.
+    export function lead(e, target, maxT = 1.1) {
+      const d = dist(e, target);
+      const t = Math.min(maxT, d / Math.max(4, e.speed));
+      return { x: target.x + target.vx * t, y: target.y + target.vy * t };
+    }
+  </script>
+  <p>
+    <code>t</code> is roughly how long it'll take to get there, and the
+    target's velocity times <code>t</code> is how far he'll have moved by
+    then. Capping <code>t</code> at 1.1 seconds stops a far-away defender
+    from aiming at some spot miles downfield. Real defenders call this
+    taking a good <em>pursuit angle</em>.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Why does <code>seek</code> use <code>Math.min(max, d * 5)</code> for the speed?</p>
+      <ul>
+        <li>To make every player equally fast.</li>
+        <li data-right>So players slow down as they arrive instead of overshooting the spot.</li>
+        <li>To stop players from running backwards.</li>
+      </ul>
+      <p class="why">Close to the target, <code>d * 5</code> is smaller than top speed, so the player eases in.</p>
+    </div>
+    <div class="q">
+      <p>A player wants to reverse direction instantly. What does <code>integrate</code> do?</p>
+      <ul>
+        <li>Reverses him straight away.</li>
+        <li data-right>Changes his velocity a little each tick, limited by his acceleration.</li>
+        <li>Stops him for a second.</li>
+      </ul>
+      <p class="why">The change in velocity per tick is capped at <code>accel * h</code>.</p>
+    </div>
+    <div class="q">
+      <p>A runner is 8 yards away going 6 yards a second to the right. Roughly where does a defender with speed 8 aim?</p>
+      <ul>
+        <li>At the runner.</li>
+        <li data-right>About 6 yards to the right of the runner (8 / 8 = 1 second ahead).</li>
+        <li>At the end zone.</li>
+      </ul>
+      <p class="why"><code>t</code> is 8 / 8 = 1 second, so the aim point is the runner's position plus 6 × 1 yards.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="foot-ai">
+  <p>
+    With <code>seek</code> doing the running, each kind of player only
+    needs to decide <em>where</em> to run. Here are three of the nicest
+    decisions in <code>ai.js</code>.
+  </p>
+
+  <h2>How long a block holds</h2>
+  <script type="text/plain" data-file="js/football/ai.js">
+    // Seconds a block holds before the defender gets off it.
+    export function shedTime(p, blocker, defender, kind) {
+      const u = Math.max(1e-6, p.rng());
+      const spread = 0.35 + -Math.log(u) * 0.65;
+      if (kind === "pass") {
+        const diff = attr(blocker, "passBlock") - attr(defender, "rush");
+        return 1.55 * Math.pow(1.035, diff) * spread / p.rushScale(defender);
+      }
+      // ...
+    }
+  </script>
+  <ul>
+    <li><strong>The ratings set the average.</strong> <code>Math.pow(1.035, diff)</code> grows 3.5% for every point the blocker is better: 10 points better is about 1.4 times as long; 10 points worse is about 0.7 times.</li>
+    <li><strong><code>-Math.log(u)</code> sets the luck.</strong> With <code>u</code> random between 0 and 1, this is usually around 1 but now and then much bigger. Most blocks last a normal time; once in a while a lineman holds his man all day. A plain <code>rng()</code> could never give that long tail.</li>
+    <li><strong><code>p.rushScale</code></strong> is the difficulty: on All-Star it's 1.25, so your blockers hold the computer's rushers only 80% as long.</li>
+  </ul>
+
+  <h2>Man coverage with a reaction time</h2>
+  <p>
+    A defender in man coverage follows a receiver, but he shouldn't copy
+    every cut the instant it happens, or no one would ever get open. So
+    he follows his <em>read</em> of the receiver's velocity, which lags
+    behind the real one:
+  </p>
+  <script type="text/plain" data-file="js/football/ai.js">
+    const tau = clamp(0.15 + (attr(r.player, "route") - attr(e.player, "coverage")) / 300, 0.06, 0.4) / p.coverScale(e);
+    e.readVx = (e.readVx ?? 0) + (r.vx - (e.readVx ?? 0)) * Math.min(1, h / tau);
+    e.readVy = (e.readVy ?? 0) + (r.vy - (e.readVy ?? 0)) * Math.min(1, h / tau);
+    const deep = r.y > p.los + 6 ? 1.1 : 0.5;
+    const inside = r.x > p.ballX ? -0.5 : 0.5;
+    const tx = r.x + e.readVx * 0.35 + inside;
+    const ty = r.y + e.readVy * 0.35 + deep;
+    seek(e, tx, ty, p.t < 0.25 ? 0.4 : 1);
+  </script>
+  <p>
+    <code>read += (real - read) * h / tau</code> moves the read a
+    fraction of the way towards the truth each tick. This is called
+    <em>smoothing</em> (or easing), and <code>tau</code> is the reaction
+    time in seconds. A crisp route runner against a weak cornerback gives
+    a big <code>tau</code>: the defender is still drifting the old way
+    for a moment after the cut, and that moment is when the receiver is
+    open. The defender also stays a little deeper and inside, which is
+    where real cornerbacks play.
+  </p>
+
+  <h2>Choosing where to run with the ball</h2>
+  <script type="text/plain" data-file="js/football/ai.js">
+    const headings = [-90, -70, -50, -32, -16, 0, 16, 32, 50, 70, 90].map((d) => (d * Math.PI) / 180);
+
+    // Picks the best way to run: forward progress against how close the
+    // defenders are along each line, keeping off the sideline.
+    export function carry(p, e) {
+      // ...
+      for (const a of headings) {
+        const hx = Math.sin(a);
+        const hy = Math.cos(a) * e.dir;
+        let score = Math.cos(a) * 1.2;
+        for (const s of [1.4, 3.2, 5.5]) {
+          const px = e.x + hx * s;
+          const py = e.y + hy * s;
+          if (Math.abs(px) > half - 1.2) score -= 2.5;
+          for (const o of opps) {
+            const d2 = (o.x - px) ** 2 + (o.y - py) ** 2;
+            score -= 2.4 / (d2 + 0.7);
+          }
+        }
+        if (job.hx !== undefined) score += 0.35 * (hx * job.hx + hy * job.hy);
+        if (score > bestScore) {
+          bestScore = score;
+          bestA = a;
+        }
+      }
+      // ...
+    }
+  </script>
+  <ul>
+    <li><strong>Eleven possible directions</strong>, from straight left through straight ahead to straight right.</li>
+    <li><strong>Each one gets a score.</strong> Going forward earns points (<code>Math.cos(a)</code> is 1 straight ahead and 0 sideways). Then it looks at three spots along that line and loses points for every defender near each spot, a lot for a close one (<code>2.4 / (d2 + 0.7)</code> shoots up as the distance shrinks) and for the sideline.</li>
+    <li><strong>A small bonus for keeping the same direction</strong> (<code>hx * job.hx + hy * job.hy</code>, the dot product) stops the runner twitching between two nearly equal choices.</li>
+    <li><strong>It only rethinks every 0.1 seconds</strong> (elsewhere in the function), which is cheaper and looks more like a person making decisions.</li>
+  </ul>
+  <p>
+    "Score every option, pick the best" is one of the most useful
+    patterns in game AI. The computer quarterback uses it to choose a
+    receiver, and the play caller uses a version of it too.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Why does <code>shedTime</code> use <code>-Math.log(u)</code> for its luck?</p>
+      <ul>
+        <li>Because logs are faster than <code>rng()</code>.</li>
+        <li data-right>It's usually near 1 but occasionally much bigger, so most blocks are normal and a few last ages.</li>
+        <li>So the result is always negative.</li>
+      </ul>
+      <p class="why">This "long tail" shape gives rare big moments, which a flat random number can't.</p>
+    </div>
+    <div class="q">
+      <p>What happens when <code>tau</code> is bigger in man coverage?</p>
+      <ul>
+        <li>The defender reacts faster.</li>
+        <li data-right>The defender's read lags further behind the receiver's cuts.</li>
+        <li>The defender stops covering.</li>
+      </ul>
+      <p class="why">Each tick moves the read only <code>h / tau</code> of the way to the truth, so a bigger <code>tau</code> means slower reactions.</p>
+    </div>
+    <div class="q">
+      <p>Why does the ball carrier get a bonus for keeping his direction?</p>
+      <ul>
+        <li data-right>So he doesn't flick between two almost-equal directions every decision.</li>
+        <li>So he always runs straight.</li>
+        <li>To make tackling easier.</li>
+      </ul>
+      <p class="why">A little "stickiness" makes AI movement look deliberate instead of jittery.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="foot-passing">
+  <p>
+    Throwing is the heart of playing quarterback. Tap a receiver's key
+    for a hard, flat bullet, or hold it for a soft, high lob. Then three
+    things decide what happens: where you aimed, how far off the throw
+    goes, and whether the receiver catches it.
+  </p>
+
+  <h2>Tap or hold</h2>
+  <script type="text/plain" data-file="js/football/play.js">
+    for (let i = 0; i < 5; i += 1) {
+      const id = `rec${i + 1}`;
+      if (pressed.has(id)) p.charge = { id, role: receiverOrder[i], t0: p.t };
+    }
+    const c = p.charge;
+    if (!c) return;
+    const holding = held.has(c.id) && !released.has(c.id);
+    const long = p.t - c.t0;
+    if (holding && long < 0.55) return;
+    p.charge = null;
+    const target = p.roles[c.role];
+    if (!target) return;
+    throwBall(p, qb, target, long >= 0.16, p.scale.window);
+  </script>
+  <p>
+    Pressing a key starts a <em>charge</em> and notes the time. The throw
+    happens when you let go, or after 0.55 seconds if you never do. If
+    you held for 0.16 seconds or more, it's a lob. Two numbers and the
+    held/released sets from the controls lesson are all it takes.
+  </p>
+
+  <h2>Leading the receiver</h2>
+  <script type="text/plain" data-file="js/football/play.js">
+    function throwBall(p, qb, target, lob, errScale) {
+      const speed = ballSpeed(qb.player, lob);
+      // Lead the receiver: where he'll be when the ball gets there.
+      let tx = target.x;
+      let ty = target.y;
+      for (let i = 0; i < 3; i += 1) {
+        const t = Math.hypot(tx - qb.x, ty - qb.y) / speed;
+        const vx = target.job.type === "route" && target.job.stop && target.job.i >= target.job.pts.length ? 0 : target.vx;
+        const vy = target.job.type === "route" && target.job.stop && target.job.i >= target.job.pts.length ? 0 : target.vy;
+        tx = target.x + vx * t;
+        ty = target.y + vy * t;
+      }
+      // ...
+    }
+  </script>
+  <p>
+    The ball takes time to fly, and the receiver keeps running. But the
+    flight time depends on where you throw, and where you throw depends
+    on the flight time. The loop solves this chicken-and-egg problem by
+    guessing: aim at the receiver, work out how long that throw takes,
+    aim at where he'll be by then, work out the new time, and so on. (A
+    receiver who has finished a route that stops, such as a curl, is
+    treated as standing still: his velocity counts as 0.)
+    Each guess is closer than the last, and three rounds are plenty. This
+    trick (improve a guess by plugging it back in) is called
+    <em>iteration</em>.
+  </p>
+
+  <h2>How far off it goes</h2>
+  <script type="text/plain" data-file="js/football/passing.js">
+    export function throwSpread(qb, dist, opts) {
+      const acc = accuracyFor(qb, dist);
+      let spread = (0.35 + dist * 0.06) * (1.65 - acc / 100);
+      const pocket = attr(qb, "pocket");
+      spread *= 1 + opts.pressure * (1.4 - pocket / 100);
+      if (opts.moving > 3) spread *= 1 + (1.15 - attr(qb, "onRun") / 100) * Math.min(1, (opts.moving - 3) / 4);
+      if (dist > maxRange(qb)) spread *= 1.6;
+      if (opts.lob) spread *= 0.9;
+      return spread * (opts.scale ?? 1);
+    }
+
+    export function throwError(rng, qb, dist, opts) {
+      const spread = throwSpread(qb, dist, opts);
+      return { ex: gauss(rng) * spread * 0.8, ey: gauss(rng) * spread };
+    }
+  </script>
+  <p>
+    Read <code>throwSpread</code> as a chain of multipliers, each one a
+    rating you can improve. Longer throws spread more. Short, medium and
+    deep throws each use their own accuracy rating
+    (<code>accuracyFor</code> picks it). A rusher in your face spreads it
+    further, less so with good Pocket Presence. Throwing on the move
+    spreads it, less so with good Throw on the Run. Then
+    <code>throwError</code> turns the spread into an actual miss with
+    <code>gauss</code>, from the random numbers lesson: usually small,
+    occasionally wild.
+  </p>
+
+  <h2>Catch, drop or pick</h2>
+  <script type="text/plain" data-file="js/football/passing.js">
+    export function catchOdds({ reach, defReach, hands, coverage, lob, cover = 1 }) {
+      const handsF = 0.66 + hands / 400;
+      // ... a ball out of the receiver's reach can only be picked off ...
+      let catchP = handsF - Math.max(0, reach - 0.7) * 0.3;
+      let pick = 0;
+      if (defReach < 2.2) {
+        const tight = clamp((2.2 - defReach) / 1.8, 0, 1);
+        catchP -= tight * (0.3 + coverage / 350) * cover * (lob ? 0.85 : 1);
+        pick = tight * (0.07 + coverage / 1000) * cover * (lob ? 1.2 : 1) * (defReach < reach ? 1.8 : 1);
+      }
+      catchP = clamp(catchP, 0.04, 0.97);
+      pick = clamp(pick, 0, 0.3);
+      return { catch: catchP, pick: Math.min(pick, 1 - catchP), tip: 0 };
+    }
+  </script>
+  <ul>
+    <li><strong>The parameter is an object, unpacked in place.</strong> <code>catchOdds({ reach: 0.5, defReach: 3, ... })</code> names every value at the call, so the order can't get mixed up, and <code>cover = 1</code> gives a default.</li>
+    <li><strong><code>tight</code></strong> turns the nearest defender's distance into a number from 0 (more than 2.2 yards away) to 1 (right on top). It's used to cut the catch chance and raise the interception chance.</li>
+    <li><strong>A lob is harder to break up but easier to pick off</strong> (<code>0.85</code> and <code>1.2</code>), which is just what you'd expect from a slow, high ball.</li>
+  </ul>
+  <p>
+    Then one roll decides it, the same way <code>weighted</code> does:
+    below <code>catch</code> is a catch, between <code>catch</code> and
+    <code>catch + pick</code> an interception, anything above is
+    incomplete. Because the odds come back as plain numbers, the tests
+    can check things like "a tightly covered receiver catches less often
+    than an open one" without throwing a single ball.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Why does <code>throwBall</code> loop three times to find where to aim?</p>
+      <ul>
+        <li>To throw three balls.</li>
+        <li data-right>The flight time depends on the aim point and the aim point on the flight time, so each pass refines the guess.</li>
+        <li>To give the defence time to react.</li>
+      </ul>
+      <p class="why">It's iteration: each round plugs the last answer back in and gets closer.</p>
+    </div>
+    <div class="q">
+      <p>Which rating eases the spread when a rusher is close?</p>
+      <ul>
+        <li>Throw Power</li>
+        <li data-right>Pocket Presence</li>
+        <li>Speed</li>
+      </ul>
+      <p class="why"><code>spread *= 1 + pressure * (1.4 - pocket / 100)</code>: a higher <code>pocket</code> makes that multiplier smaller.</p>
+    </div>
+    <div class="q">
+      <p><code>catchOdds</code> returns <code>{ catch: 0.6, pick: 0.1 }</code> and the roll is 0.65. What happens?</p>
+      <ul>
+        <li>A catch.</li>
+        <li data-right>An interception.</li>
+        <li>An incompletion.</li>
+      </ul>
+      <p class="why">0.65 is above 0.6 but below 0.6 + 0.1 = 0.7.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="foot-kicks">
+  <p>
+    Every kick you take goes through a three-press meter. First you aim
+    with left and right. The first press of Kick starts a power bar
+    filling; the second sets the power; then a needle sweeps across, and
+    the third press, as near the centre as you can, sets the accuracy.
+    It all lives in <code>kick.js</code>, with no drawing at all.
+  </p>
+  <script type="text/plain" data-file="js/football/kick.js">
+    export const powerPeriod = 1.5;
+
+    export function newMeter(kind, kicker, difficulty) {
+      return {
+        acc: 0,
+        aim: 0,
+        kicker,
+        kind,
+        needle: 1,
+        power: 0,
+        stage: "aim",
+        sweep: sweepTime(kicker, difficulty),
+        t: 0,
+      };
+    }
+
+    // Power from the time since the bar started: up to full and back down.
+    export function powerAt(t) {
+      const phase = (t % powerPeriod) / powerPeriod;
+      return phase < 0.5 ? phase * 2 : 2 - phase * 2;
+    }
+  </script>
+
+  <h2>A bar that goes up and down</h2>
+  <p>
+    <code>t % powerPeriod</code> wraps the time round every 1.5 seconds,
+    and dividing by the period turns it into a <em>phase</em> from 0 to 1.
+    For the first half of the phase the power climbs (<code>phase * 2</code>
+    goes from 0 to 1); for the second half it falls (<code>2 - phase * 2</code>
+    goes from 1 back to 0). Wait too long and you have to catch it on the
+    way back up.
+  </p>
+  <p>
+    Why work it out from <code>t</code> each time instead of adding a
+    little to the power every frame and flipping direction at the ends?
+    Because adding up small steps lets errors creep in, and the bar could
+    overshoot 1 on a slow frame. A formula of the time is always exactly
+    right, however uneven the frames.
+  </p>
+
+  <h2>Stages</h2>
+  <script type="text/plain" data-file="js/football/kick.js">
+    // Moves the meter on. `input` is { left, right, kick } (kick: pressed
+    // this frame). Returns the meter; stage becomes "done" when it's set.
+    export function meterStep(m, dt, input) {
+      if (m.stage === "aim") {
+        if (input.left) m.aim = Math.max(-1, m.aim - dt * 0.9);
+        if (input.right) m.aim = Math.min(1, m.aim + dt * 0.9);
+        if (input.kick) {
+          m.stage = "power";
+          m.t = 0;
+        }
+        return m;
+      }
+      if (m.stage === "power") {
+        m.t += dt;
+        m.power = powerAt(m.t);
+        if (input.kick) {
+          m.stage = "accuracy";
+          m.t = 0;
+          m.needle = 1;
+        }
+        return m;
+      }
+      if (m.stage === "accuracy") {
+        m.t += dt;
+        m.needle = 1 - (2 * m.t) / m.sweep;
+        if (input.kick || m.needle <= -1) {
+          m.acc = clamp(m.needle, -1, 1);
+          m.stage = "done";
+        }
+      }
+      return m;
+    }
+  </script>
+  <ul>
+    <li><strong>A string for the stage</strong> and one <code>if</code> per stage: another small state machine. Each stage only listens for what makes sense in it.</li>
+    <li><strong>The needle runs from 1 to -1</strong> over <code>m.sweep</code> seconds. If you never press, it stops itself at the far end (<code>m.needle &lt;= -1</code>) so the game can't get stuck.</li>
+    <li><strong>The sweep time comes from the kicker:</strong> <code>sweepTime</code> gives an accurate kicker, or an easier difficulty, a slower needle. Ratings change how the meter <em>feels</em>, not just the result.</li>
+  </ul>
+
+  <h2>Turning three numbers into a kick</h2>
+  <script type="text/plain" data-file="js/football/kick.js">
+    // How far a field goal or extra point carries at this power.
+    export function carryFor(kind, kicker, power) {
+      return (36 + attr(kicker, "kickPow") * 0.3) * (0.5 + 0.5 * power);
+    }
+
+    export function kickFlight(kind, k, kicker, dist = 0) {
+      const pow = attr(kicker, "kickPow");
+      if (kind === "fg" || kind === "xp") {
+        const carry = carryFor(kind, kicker, k.power);
+        const lateral = (k.aim * 3 + k.acc * 6) * Math.max(0.6, dist / 35);
+        return { carry, distance: dist, hang: 1.1 + dist / 60, lateral };
+      }
+      // ... punts, onside kicks and kickoffs ...
+    }
+
+    // Is a field goal good? Through the posts (3.08 yards each side) and far
+    // enough.
+    export function fieldGoalGood(flight) {
+      return Math.abs(flight.lateral) < 3.08 && flight.carry >= flight.distance;
+    }
+  </script>
+  <p>
+    The aim and the needle both push the ball sideways, and the further
+    the kick, the more a small error grows (<code>dist / 35</code>). It's
+    good if it's within the posts and carries far enough. The computer's
+    kicks go through exactly the same <code>kickFlight</code>; it just
+    makes up its aim, power and accuracy with <code>aiKick</code>, using
+    <code>gauss</code> and its kicker's ratings instead of your thumbs.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>With a period of 1.5 seconds, what is <code>powerAt(1.125)</code>?</p>
+      <ul>
+        <li>1</li>
+        <li data-right>0.5, on the way back down.</li>
+        <li>0.75</li>
+      </ul>
+      <p class="why">The phase is 1.125 / 1.5 = 0.75, which is in the second half: 2 - 1.5 = 0.5.</p>
+    </div>
+    <div class="q">
+      <p>What happens if you never press Kick during the accuracy stage?</p>
+      <ul>
+        <li>The game waits forever.</li>
+        <li data-right>The needle reaches -1 and the kick is set there, as far off as it can be.</li>
+        <li>The kick is perfect.</li>
+      </ul>
+      <p class="why"><code>m.needle &lt;= -1</code> also finishes the stage, so the meter can't get stuck.</p>
+    </div>
+    <div class="q">
+      <p>Why is the power worked out from <code>m.t</code> rather than nudged a bit each frame?</p>
+      <ul>
+        <li>Nudging isn't allowed in JavaScript.</li>
+        <li data-right>A formula of the time is exact on every frame; adding small steps can drift or overshoot.</li>
+        <li>So the bar moves faster on fast computers.</li>
+      </ul>
+      <p class="why">Working from elapsed time keeps the bar correct however uneven the frames are.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="foot-playcalls">
+  <p>
+    Before every snap, the computer calls a play for its offence (and a
+    coverage for its defence), and it also suggests three plays to you.
+    It doesn't follow a script. It gives <em>every</em> play a weight for
+    the situation and picks with <code>weighted</code>, so it's sensible
+    without being predictable.
+  </p>
+  <script type="text/plain" data-file="js/football/playbook.js">
+    // Weight for each offensive play in a situation.
+    function offWeight(play, s) {
+      const pass = isPassPlay(play);
+      const depth = pass ? playDepth(play) : 0;
+      let w = 1;
+      let passLean = 0.55;
+      if (s.toGo >= 8) passLean = 0.78;
+      if (s.toGo <= 2) passLean = 0.32;
+      if (s.down === 3 && s.toGo >= 5) passLean = 0.88;
+      if (lateAndBehind(s)) passLean = 0.85;
+      if (lateAndAhead(s)) passLean = 0.25;
+      w *= pass ? passLean : 1 - passLean;
+      if (pass) {
+        // Deep shots on long yardage, short ones when little is needed.
+        const want = Math.min(25, Math.max(5, s.toGo + 3));
+        w *= 1 / (1 + Math.abs(depth - want) / 8);
+        if (play.type === "pa" && s.toGo <= 4) w *= 1.4;
+        if (play.type === "screen" && s.toGo >= 12) w *= 1.3;
+      } else if (play.type === "qbdraw") {
+        w *= 0.35;
+      }
+      if (s.ballOn >= 95 && pass && depth > 12) w *= 0.3;
+      return w;
+    }
+  </script>
+  <ul>
+    <li><strong>Football sense as numbers.</strong> On 3rd and long, passes get 88% of the weight; on 3rd and 1, runs get most of it. Late in the game and behind, throw; ahead, run the clock down.</li>
+    <li><strong><code>1 / (1 + Math.abs(depth - want) / 8)</code></strong> scores how well a pass's depth fits the yards needed. A perfect fit scores 1, and it falls away gently the further off it is. Wanting a 15-yard pass, an 18-yard route scores about 0.73 and a 25-yard one 0.44, but neither is ruled out.</li>
+    <li><strong>Multiplying weights</strong> means each idea adds its own nudge without having to know about the others.</li>
+  </ul>
+
+  <h2>Fourth down</h2>
+  <script type="text/plain" data-file="js/football/playbook.js">
+    // Should the offence go for it, punt or kick on fourth down?
+    export function fourthDown(s, fgChance) {
+      const fgOk = fgChance >= 0.5;
+      if (lateAndBehind(s) && s.lead < -3) return "go";
+      if (lateAndBehind(s) && s.lead >= -3 && fgOk) return "fg";
+      if (s.toGo <= 1 && s.ballOn >= 50 && s.ballOn <= 90) return "go";
+      if (s.toGo <= 2 && s.ballOn >= 60 && !fgOk) return "go";
+      if (fgOk) return "fg";
+      if (s.ballOn >= 65 && s.toGo <= 4) return "go";
+      return "punt";
+    }
+  </script>
+  <p>
+    Some decisions are too important to leave to chance, so fourth down
+    is a plain list of rules, checked in order, where the first match
+    wins. Losing by more than a field goal late on? A field goal won't
+    save you, so go for it. Within three? Kick it if it's makeable.
+    Otherwise punt. Writing rules from most urgent to least is a simple,
+    readable way to build a decision.
+  </p>
+
+  <h2>Suggestions with a little variety</h2>
+  <script type="text/plain" data-file="js/football/playbook.js">
+    export function suggestedOff(rng, s) {
+      const scored = offPlays.map((p) => ({ p, w: offWeight(p, s) * (0.7 + rng() * 0.6) }));
+      scored.sort((a, b) => b.w - a.w);
+      const out = [];
+      for (const { p } of scored) {
+        if (out.length >= 3) break;
+        // Mix runs and passes when both make sense.
+        if (out.length === 2 && out.every((x) => isPassPlay(x) === isPassPlay(p)) && s.toGo < 8) continue;
+        out.push(p);
+      }
+      return out;
+    }
+  </script>
+  <p>
+    Each weight is multiplied by a random number between 0.7 and 1.3, then
+    the list is sorted and the top three taken. Good plays still rise to
+    the top, but you won't see the same three cards every 2nd and 6. The
+    last check makes sure that, unless it's long yardage, the three
+    suggestions aren't all passes or all runs.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Why does the computer pick plays with <code>weighted</code> rather than always taking the top weight?</p>
+      <ul>
+        <li>It can't sort plays.</li>
+        <li data-right>So it calls sensible plays without being completely predictable.</li>
+        <li>Because every play has the same weight.</li>
+      </ul>
+      <p class="why">A heavy weight makes a play likely, not certain, so you can't just learn its pattern.</p>
+    </div>
+    <div class="q">
+      <p>It's 4th and 1 on the opponent's 40 (<code>ballOn</code> 60) early in the game, with a 30% field goal chance. What does <code>fourthDown</code> say?</p>
+      <ul>
+        <li><code>"punt"</code></li>
+        <li><code>"fg"</code></li>
+        <li data-right><code>"go"</code></li>
+      </ul>
+      <p class="why">The third rule matches: <code>toGo &lt;= 1</code> with the ball between the 50 and 90.</p>
+    </div>
+    <div class="q">
+      <p>Why multiply each weight by <code>0.7 + rng() * 0.6</code> for the suggestions?</p>
+      <ul>
+        <li>To make bad plays the most likely.</li>
+        <li data-right>To shuffle near-equal plays a little so the suggestions vary.</li>
+        <li>To turn the weights into yards.</li>
+      </ul>
+      <p class="why">Strong plays stay strong, but close calls change order from snap to snap.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="foot-league">
+  <p>
+    Your team plays in a league of sixteen. Each season is ten games, the
+    top eight go into a playoff, and every game you don't play is
+    simulated. <code>league.js</code> makes the fixtures, keeps the
+    table and runs the playoffs.
+  </p>
+
+  <h2>Fixtures with the circle method</h2>
+  <script type="text/plain" data-file="js/football/league.js">
+    // Circle-method round robin for an even number of teams: every round is a
+    // full set of pairings and nobody meets the same team twice.
+    export function roundRobin(count) {
+      const ids = Array.from({ length: count }, (_, i) => i);
+      const rounds = [];
+      for (let r = 0; r < count - 1; r += 1) {
+        const pairs = [];
+        for (let i = 0; i < count / 2; i += 1) {
+          const a = ids[i];
+          const b = ids[count - 1 - i];
+          pairs.push(r % 2 === 0 ? [a, b] : [b, a]);
+        }
+        rounds.push(pairs);
+        // Keep the first team fixed and turn the rest one step.
+        ids.splice(1, 0, ids.pop());
+      }
+      return rounds;
+    }
+  </script>
+  <p>
+    Picture the teams sitting round a table. Each team plays whoever is
+    opposite: the first in the list against the last, the second against
+    the second-to-last, and so on (<code>ids[i]</code> with
+    <code>ids[count - 1 - i]</code>). Then everyone except team 0 moves one
+    seat: <code>ids.pop()</code> takes the last team off the end, and
+    <code>splice(1, 0, ...)</code> puts it back in at position 1. After
+    <code>count - 1</code> moves everyone has faced everyone exactly once.
+    <code>Array.from({ length: count }, (_, i) =&gt; i)</code> is a quick
+    way to make <code>[0, 1, 2, ...]</code>, and swapping
+    <code>[a, b]</code> on odd rounds shares out the home games.
+  </p>
+  <script type="text/plain" data-file="js/football/league.js">
+    // Ten rounds of the round robin, with the computer teams shuffled so each
+    // season the user meets a different ten in a different order.
+    export function makeSchedule(rng, count = 16) {
+      const order = [0, ...shuffle(rng, Array.from({ length: count - 1 }, (_, i) => i + 1))];
+      const rounds = shuffle(rng, roundRobin(count)).slice(0, gamesPerSeason);
+      return rounds.map((pairs) => pairs.map(([a, b]) => [order[a], order[b]]));
+    }
+  </script>
+  <p>
+    Sixteen teams need fifteen rounds, but a season is only ten. So the
+    rounds are shuffled and the first ten kept. Because each round is a
+    complete set of pairings, every team still plays exactly once a week
+    and never meets anyone twice.
+  </p>
+
+  <h2>The table</h2>
+  <script type="text/plain" data-file="js/football/league.js">
+    export function standings(league) {
+      const rows = league.teams.map((team, index) => {
+        return { diff: 0, index, l: 0, pa: 0, pf: 0, team, w: 0 };
+      });
+      for (const r of league.results) {
+        if (r.playoff) continue;
+        const [hs, as] = r.score;
+        const home = rows[r.home];
+        const away = rows[r.away];
+        home.pf += hs;
+        home.pa += as;
+        away.pf += as;
+        away.pa += hs;
+        if (hs > as) {
+          home.w += 1;
+          away.l += 1;
+        } else {
+          away.w += 1;
+          home.l += 1;
+        }
+      }
+      for (const row of rows) row.diff = row.pf - row.pa;
+      return rows.sort((a, b) => b.w - a.w || b.diff - a.diff || b.pf - a.pf || a.index - b.index);
+    }
+  </script>
+  <ul>
+    <li><strong>The table is never saved.</strong> Only the results are. The table is worked out from them whenever it's needed, so it can never disagree with them.</li>
+    <li><strong>The sort uses <code>||</code> for tie-breakers.</strong> A sort comparator returns a negative number, zero or a positive number. If the wins differ, <code>b.w - a.w</code> isn't zero and <code>||</code> stops there. If they're level it's 0, which counts as false, so <code>||</code> moves on to points difference, then points scored, then the team's index so the order is always settled.</li>
+  </ul>
+
+  <h2>Simulating the other games</h2>
+  <p>
+    Seven other games happen every week, and running the full engine for
+    each would be slow. <code>sim.js</code> plays them drive by drive
+    instead, from team <em>unit ratings</em> (passing, run blocking,
+    coverage and so on), averaged from the starters. Field goals, for
+    example, come from a chance worked out from the distance and the
+    kicker:
+  </p>
+  <script type="text/plain" data-file="js/football/sim.js">
+    // Chance a field goal from `dist` yards is good, from the kicker.
+    export function fieldGoalChance(dist, kick) {
+      const range = 38 + kick.pow * 0.25;
+      if (dist > range + 4) return 0;
+      const base = 0.99 - Math.max(0, dist - 20) * 0.017 + (kick.acc - 60) / 400;
+      const fade = dist > range ? 0.4 : 1;
+      return clamp(base * fade, 0.05, 0.99);
+    }
+  </script>
+  <p>
+    Using the same ratings in the quick sim and the live game means a
+    strong team is strong whichever way its games are played. The live
+    game borrows <code>fieldGoalChance</code> too: it's how the computer
+    knows whether a kick is makeable on fourth down.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>With 4 teams, what are the first round's pairs from <code>roundRobin(4)</code>?</p>
+      <ul>
+        <li><code>[0, 1]</code> and <code>[2, 3]</code></li>
+        <li data-right><code>[0, 3]</code> and <code>[1, 2]</code></li>
+        <li><code>[0, 2]</code> and <code>[1, 3]</code></li>
+      </ul>
+      <p class="why">Each team plays the one opposite: <code>ids[0]</code> with <code>ids[3]</code>, <code>ids[1]</code> with <code>ids[2]</code>.</p>
+    </div>
+    <div class="q">
+      <p>Two teams both have 6 wins. How does the sort decide between them?</p>
+      <ul>
+        <li>Alphabetically.</li>
+        <li data-right><code>b.w - a.w</code> is 0, so <code>||</code> moves on to points difference.</li>
+        <li>It leaves them in a random order.</li>
+      </ul>
+      <p class="why">0 counts as false, so <code>||</code> tries the next tie-breaker.</p>
+    </div>
+    <div class="q">
+      <p>Why is the table worked out from the results rather than saved?</p>
+      <ul>
+        <li data-right>So it can never get out of step with the results it comes from.</li>
+        <li>Tables can't be saved in <code>localStorage</code>.</li>
+        <li>To make the game slower.</li>
+      </ul>
+      <p class="why">Storing one source of truth and working everything else out from it avoids two copies that disagree.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="foot-growth">
+  <p>
+    Your quarterback starts as a raw talent with ratings in the 40s and
+    grows through the seasons. Three ideas in <code>attributes.js</code>
+    and <code>progression.js</code> make that work: height changes your
+    starting ratings, raising a rating gets dearer near the top, and XP
+    turns your games into levels.
+  </p>
+
+  <h2>Height as a trade-off</h2>
+  <script type="text/plain" data-file="js/football/attributes.js">
+    // Heights in inches: 5'11" to 6'6".
+    export const minHeight = 71;
+    export const maxHeight = 78;
+
+    // Taller quarterbacks throw harder and see over the line; shorter ones are
+    // quicker. Up to 5 points either way at the ends of the range.
+    export function heightShift(inches) {
+      const mid = (minHeight + maxHeight) / 2;
+      return Math.round(((inches - mid) / (maxHeight - mid)) * 5);
+    }
+
+    export function baseAttrs(inches) {
+      const shift = heightShift(inches);
+      const attrs = {};
+      for (const key of qbKeys) attrs[key] = baseAttr;
+      attrs.power += shift;
+      attrs.pocket += shift;
+      attrs.speed -= shift;
+      attrs.agility -= shift;
+      return attrs;
+    }
+  </script>
+  <p>
+    <code>(inches - mid) / (maxHeight - mid)</code> turns a height into a
+    number from -1 (shortest) to 1 (tallest), with 0 in the middle.
+    Multiplying by 5 and rounding gives the shift. The same shift is
+    added to two ratings and taken off two others, so no height is simply
+    better: a choice, not a trap.
+  </p>
+
+  <h2>Dearer at the top</h2>
+  <script type="text/plain" data-file="js/football/attributes.js">
+    // Points it costs to raise a rating from `value` to `value + 1`.
+    export function stepCost(value) {
+      return value + 1 > cheapUpTo ? 2 : 1;
+    }
+
+    // Returns { attrs, points } after raising `key` once, or null when it
+    // can't be raised (maxed or not enough points).
+    export function raise(attrs, points, key) {
+      const value = attrs[key];
+      if (value === undefined || value >= maxAttr) return null;
+      const cost = stepCost(value);
+      if (cost > points) return null;
+      return { attrs: { ...attrs, [key]: value + 1 }, points: points - cost };
+    }
+  </script>
+  <p>
+    Above 80, each step costs two points. That makes a balanced player
+    cheaper than one maxed-out skill. <code>raise</code> returns
+    <code>null</code> when it can't be done, rather than throwing an
+    error, so the upgrade screen can simply grey out the button. And it
+    returns new objects, never changing the ones it was given.
+  </p>
+
+  <h2>XP and levels</h2>
+  <script type="text/plain" data-file="js/football/progression.js">
+    // XP needed to go from `level` to `level + 1`.
+    export function xpToNext(level) {
+      return 90 + 15 * (level - 1);
+    }
+
+    // Adds XP to { level, xp, points }. Returns the new record and how many
+    // levels were gained.
+    export function addXp(record, amount) {
+      let { level, points, xp } = record;
+      xp += amount;
+      let gained = 0;
+      while (xp >= xpToNext(level)) {
+        xp -= xpToNext(level);
+        level += 1;
+        points += pointsPerLevel;
+        gained += 1;
+      }
+      return { gained, record: { ...record, level, points, xp } };
+    }
+  </script>
+  <ul>
+    <li><strong>Each level needs 15 more XP than the last</strong>, so early levels come quickly and later ones take longer.</li>
+    <li><strong><code>while</code>, not <code>if</code>.</strong> A brilliant game can be worth more than one level. The loop keeps levelling up until the XP left over isn't enough for the next one, and that leftover carries on.</li>
+    <li><strong><code>let { level, points, xp } = record</code></strong> unpacks three local copies to work on, and <code>{ ...record, level, points, xp }</code> builds the new record, keeping any other fields.</li>
+  </ul>
+
+  <h2>Teammates spend their own points</h2>
+  <p>
+    You choose your quarterback's upgrades, but your 29 teammates grow
+    by themselves along a <em>focus</em> (a Deep Threat receiver wants
+    speed; a Possession one wants hands). <code>autoSpend</code> spends
+    their points one at a time, greedily:
+  </p>
+  <script type="text/plain" data-file="js/football/progression.js">
+    for (const [key, w] of Object.entries(weights)) {
+      if (!w || current.attrs[key] === undefined) continue;
+      const next = raise(current.attrs, current.points, key);
+      if (!next) continue;
+      const cost = current.points - next.points;
+      const score = (w / cost) * (1.5 - current.attrs[key] / 100);
+      if (score > bestScore) {
+        bestScore = score;
+        best = next;
+      }
+    }
+  </script>
+  <p>
+    Each point goes wherever it scores best: the focus's weight for that
+    rating, divided by what the step costs, times a bonus that shrinks as
+    the rating gets higher. Lower ratings catch up first, so a focus
+    spreads over its ratings instead of pouring everything into one.
+    It's the "score every option, pick the best" pattern again, run once
+    per point.
+  </p>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>What is <code>heightShift(78)</code>, the tallest height?</p>
+      <ul>
+        <li>0</li>
+        <li data-right>5</li>
+        <li>78</li>
+      </ul>
+      <p class="why">(78 - 74.5) / (78 - 74.5) is 1, times 5 is 5: +5 power and pocket, -5 speed and agility.</p>
+    </div>
+    <div class="q">
+      <p>A quarterback on level 1 with 0 XP gains 200 XP. Where does he end up?</p>
+      <ul>
+        <li>Level 2 with 110 XP.</li>
+        <li data-right>Level 3 with 5 XP.</li>
+        <li>Level 1 with 200 XP.</li>
+      </ul>
+      <p class="why">90 for level 2 leaves 110; 105 for level 3 leaves 5, which isn't enough for the 120 the next level needs.</p>
+    </div>
+    <div class="q">
+      <p>Why does <code>raise</code> return <code>null</code> instead of throwing an error?</p>
+      <ul>
+        <li>Errors don't work in modules.</li>
+        <li data-right>"Can't raise this" is a normal answer, and the screen can use it to disable the button.</li>
+        <li>So the rating drops to zero.</li>
+      </ul>
+      <p class="why">Errors are for things that shouldn't happen. Running out of points happens all the time.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="lesson-body" id="foot-pixels">
+  <p>
+    Homegrown Football has no image files for its players. Every helmet,
+    jersey number and hairstyle is drawn by code, pixel by pixel, in
+    <code>figures.js</code>, and every letter on screen comes from
+    <code>font.js</code>. Here's how it stays fast and looks right.
+  </p>
+
+  <h2>Looking down the field</h2>
+  <script type="text/plain" data-file="js/football/render.js">
+    // Projection: rows compress with distance and the field narrows, for an
+    // elevated view looking downfield.
+    const vy = (u) => 5.6 * u - 0.02 * u * u;
+    const sxOf = (u) => 7.4 - 0.075 * u;
+
+    export function project(x, y) {
+      const u = y - cam.y;
+      const s = sxOf(Math.max(-6, u));
+      return { s, x: W / 2 + (x - cam.x) * s, y: FB - vy(u) };
+    }
+  </script>
+  <p>
+    The game thinks in yards; the canvas thinks in pixels.
+    <code>project</code> turns one into the other. <code>u</code> is how
+    many yards a point is past the camera. Each yard further away moves
+    up the screen a little less than the last (the <code>- 0.02 * u * u</code>
+    part), and the field gets narrower with distance (<code>sxOf</code>
+    shrinks). That's enough to give a flat field the feel of a camera
+    up in the stands.
+  </p>
+
+  <h2>Draw once, use many times</h2>
+  <script type="text/plain" data-file="js/football/figures.js">
+    function spriteKey(o) {
+      const k = o.kit;
+      const l = o.look;
+      return [k.helmet, k.jersey, k.trim, k.pants, k.number, l.skin, l.hair, l.facial ? 1 : 0, l.visor ? 1 : 0, l.shoe, o.number, o.facing, o.frame, o.pose, o.hand].join("|");
+    }
+
+    function sprite(o) {
+      const key = spriteKey(o);
+      let c = cache.get(key);
+      if (!c) {
+        c = buildSprite(o);
+        if (cache.size > 1500) cache.clear();
+        cache.set(key, c);
+      }
+      return c;
+    }
+  </script>
+  <p>
+    Painting a 16 by 20 player pixel by pixel takes dozens of
+    <code>fillRect</code> calls, and 22 players at 60 frames a second
+    would add up. So each sprite is painted once into its own little
+    canvas and kept in a <code>Map</code>. The key is every detail that
+    changes how it looks, joined into one string. Next time the same
+    player, facing the same way on the same running frame, is needed,
+    it's a single <code>drawImage</code>. If the cache ever passes 1500
+    sprites it's simply emptied and refilled, so it can't eat memory.
+  </p>
+
+  <h2>Kits that never clash</h2>
+  <script type="text/plain" data-file="js/football/figures.js">
+    export function colourGap(a, b) {
+      const [r1, g1, b1] = hexToRgb(a);
+      const [r2, g2, b2] = hexToRgb(b);
+      return Math.hypot(r1 - r2, g1 - g2, b1 - b2);
+    }
+
+    export function kits(home, away) {
+      const homeKit = kitFor(home.colours);
+      const clash = colourGap(home.colours[0], away.colours[0]) < 120;
+      return [homeKit, kitFor(away.colours, clash)];
+    }
+  </script>
+  <p>
+    You choose your team's colours, so two teams could easily both be
+    navy. <code>colourGap</code> treats a colour's red, green and blue as
+    a point in space and measures the straight-line distance between two
+    colours with <code>Math.hypot</code>. Too close, and the away team
+    switches to white jerseys, just like real teams do. The same trick
+    decides whether a jersey number shows best in the trim colour, black
+    or white.
+  </p>
+
+  <h2>A font made of strings</h2>
+  <script type="text/plain" data-file="js/football/font.js">
+    const big = {
+      A: ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
+      B: ["11110", "10001", "10001", "11110", "10001", "10001", "11110"],
+      // ...
+    };
+  </script>
+  <p>
+    Every letter is seven rows of five characters, and every
+    <code>"1"</code> is a lit pixel. You can almost see the A. Drawing
+    text means looping over the rows and filling a square for each
+    <code>1</code> (runs of lit pixels in a row are joined into one
+    rectangle to save calls). A normal web font drawn on a 384-pixel
+    canvas would come out blurry; this one is sharp at any size, because
+    it's made of the same chunky pixels as everything else.
+  </p>
+
+  <div class="tip">
+    <strong>The whole game, in one sentence:</strong> a page of hidden
+    screens around a tiny pixelated canvas; rules, plays and controls as
+    plain data and small functions that copy rather than change; a seeded
+    generator passed to everything that needs luck; players who seek,
+    accelerate and score their options; a kick meter and passing odds
+    built from ratings; a league worked out from its results; and sprites
+    painted once and cached.
+  </div>
+
+  <div class="quiz">
+    <h2>QUIZ</h2>
+    <div class="q">
+      <p>Why are sprites cached by a key string?</p>
+      <ul>
+        <li data-right>So each different look is painted once and then reused with one <code>drawImage</code>.</li>
+        <li>So players can change their names.</li>
+        <li>Because <code>Map</code>s are faster than canvases.</li>
+      </ul>
+      <p class="why">The key captures everything that changes the picture, so equal keys mean identical sprites.</p>
+    </div>
+    <div class="q">
+      <p>Both teams wear very similar reds. What happens?</p>
+      <ul>
+        <li>Both teams wear red.</li>
+        <li data-right>The away team switches to white because the colour gap is under 120.</li>
+        <li>The home team changes colour.</li>
+      </ul>
+      <p class="why"><code>kits</code> only changes the away kit, and only when the colours are too close.</p>
+    </div>
+    <div class="q">
+      <p>In the bitmap font, what does <code>"11111"</code> in a letter's rows mean?</p>
+      <ul>
+        <li>The letter is bold.</li>
+        <li data-right>That row has all five pixels lit, like the bar across an A.</li>
+        <li>The number 31.</li>
+      </ul>
+      <p class="why">Each character in the string is one pixel: <code>1</code> lit, <code>0</code> blank.</p>
+    </div>
+  </div>
+</section>
+
+</main>
+</div>
+<script type="module" src="js/lessons.js"></script>
+</body>
+</html>

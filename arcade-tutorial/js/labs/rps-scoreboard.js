@@ -1,6 +1,6 @@
 // Lab: rock, paper, scissors against a CPU that "thinks", practising a
 // score object, a status line, a busy lock, wait() and a play-again flow.
-import { fn, shown, text } from "./checks.js";
+import { expect, fn, shown, text } from "./checks.js";
 
 const picks = ["rock", "paper", "scissors"];
 const pickStatus = "Pick rock, paper or scissors";
@@ -31,6 +31,81 @@ export default {
     <strong>function declarations</strong>. When the CPU decides, call
     <code>cpuPick()</code> by name: the tests swap it for their own version
     to control what the CPU plays.</p>`,
+  // A model answer, for check.html. Students never see it.
+  solution: {
+    css: `[hidden] {
+  display: none !important;
+}
+`,
+    html: `<h1>Rock, Paper, Scissors</h1>
+<div class="scores">
+  <div>YOU <strong id="score-you">0</strong></div>
+  <div>DRAW <strong id="score-draw">0</strong></div>
+  <div>CPU <strong id="score-cpu">0</strong></div>
+</div>
+<p id="status" role="status" aria-live="polite"></p>
+<div class="choices">
+  <button id="rock" type="button">Rock</button>
+  <button id="paper" type="button">Paper</button>
+  <button id="scissors" type="button">Scissors</button>
+</div>
+<button id="again" type="button" hidden>Play again</button>
+`,
+    js: `const picks = ["rock", "paper", "scissors"];
+const beats = { paper: "rock", rock: "scissors", scissors: "paper" };
+const score = { cpu: 0, draw: 0, you: 0 };
+const messages = { cpu: "CPU wins!", draw: "It's a draw!", you: "You win!" };
+const status = document.getElementById("status");
+const again = document.getElementById("again");
+const buttons = picks.map((id) => document.getElementById(id));
+let busy = false;
+
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function cpuPick() {
+  return picks[Math.floor(Math.random() * picks.length)];
+}
+
+function winnerOf(you, cpu) {
+  if (you === cpu) return "draw";
+  return beats[you] === cpu ? "you" : "cpu";
+}
+
+function setChoices(on) {
+  buttons.forEach((button) => {
+    button.disabled = !on;
+  });
+}
+
+async function play(mine) {
+  if (busy) return;
+  busy = true;
+  setChoices(false);
+  status.textContent = "CPU is thinking...";
+  await wait(300);
+  const result = winnerOf(mine, cpuPick());
+  score[result] += 1;
+  document.getElementById("score-" + result).textContent = score[result];
+  status.textContent = messages[result];
+  again.hidden = false;
+}
+
+buttons.forEach((button) => {
+  button.addEventListener("click", () => play(button.id));
+});
+
+again.addEventListener("click", () => {
+  busy = false;
+  again.hidden = true;
+  setChoices(true);
+  status.textContent = "Pick rock, paper or scissors";
+});
+
+status.textContent = "Pick rock, paper or scissors";
+`,
+  },
   starter: {
     css: `[hidden] {
   display: none !important;
@@ -82,9 +157,15 @@ export default {
         const wait = fn(t, "wait");
         const startedAt = performance.now();
         const promise = wait(80);
-        if (typeof promise?.then !== "function") return false;
+        expect(
+          typeof promise?.then === "function",
+          "wait(80) should return a Promise.",
+        );
         await promise;
-        return performance.now() - startedAt >= 75;
+        expect(
+          performance.now() - startedAt >= 75,
+          "wait(80) resolved too soon. Resolve it from a setTimeout.",
+        );
       },
       text: "<code>wait(80)</code> returns a Promise that resolves after about 80 milliseconds.",
     },
@@ -92,7 +173,15 @@ export default {
       run: (t) => {
         const cpuPick = fn(t, "cpuPick");
         const seen = new Set(Array.from({ length: 90 }, () => cpuPick()));
-        return seen.size === 3 && [...seen].every((p) => picks.includes(p));
+        expect(
+          [...seen].every((p) => picks.includes(p)),
+          `cpuPick() returned something other than "rock", "paper" or ` +
+            `"scissors": ${[...seen].join(", ")}.`,
+        );
+        expect(
+          seen.size === 3,
+          "Over 90 calls, cpuPick() should return all three picks.",
+        );
       },
       text: "<code>cpuPick()</code> only returns <code>\"rock\"</code>, <code>\"paper\"</code> or <code>\"scissors\"</code>, and returns all three over many calls.",
     },
@@ -110,20 +199,29 @@ export default {
           "scissors,rock": "cpu",
           "scissors,scissors": "draw",
         };
-        return Object.entries(expected).every(([pair, result]) => {
+        Object.entries(expected).forEach(([pair, result]) => {
           const [you, cpu] = pair.split(",");
-          return winnerOf(you, cpu) === result;
+          const got = winnerOf(you, cpu);
+          expect(
+            got === result,
+            `winnerOf("${you}", "${cpu}") should be "${result}", not ` +
+              `${JSON.stringify(got)}.`,
+          );
         });
       },
       text: "<code>winnerOf</code> is right for all nine pairs.",
     },
     {
       run: (t) => {
-        return (
-          text(t.$("#status")) === pickStatus &&
-          scores(t) === "0,0,0" &&
-          !shown(t, t.$("#again")) &&
-          choiceButtons(t).every((b) => !b.disabled)
+        expect(
+          text(t.$("#status")) === pickStatus,
+          `When the page loads, #status should say "${pickStatus}".`,
+        );
+        expect(scores(t) === "0,0,0", "The scores should all start at 0.");
+        expect(!shown(t, t.$("#again")), "#again should start hidden.");
+        expect(
+          choiceButtons(t).every((b) => !b.disabled),
+          "The choice buttons should all be enabled at the start.",
         );
       },
       text: "On load: the status asks you to pick, the scores are 0, <code>#again</code> is hidden and the choices work.",
@@ -134,20 +232,32 @@ export default {
         const thinking = text(t.$("#status")) === "CPU is thinking...";
         const locked = choiceButtons(t).every((b) => b.disabled);
         await t.wait(150);
-        return thinking && locked &&
+        expect(
+          thinking,
+          "Straight after a click, #status should say \"CPU is " +
+            "thinking...\".",
+        );
+        expect(locked, "A click should disable all three choices at once.");
+        expect(
           text(t.$("#status")) === "CPU is thinking..." &&
-          scores(t) === "0,0,0";
+            scores(t) === "0,0,0",
+          "The round was decided too early: wait 300 milliseconds first.",
+        );
       },
       text: "Clicking a choice shows <code>CPU is thinking...</code> at once, disables the choices, and nothing is decided before 300 milliseconds.",
     },
     {
       run: async (t) => {
         await playRound(t, "rock", "scissors");
-        return (
-          text(t.$("#status")) === "You win!" &&
-          scores(t) === "1,0,0" &&
-          shown(t, t.$("#again")) &&
-          choiceButtons(t).every((b) => b.disabled)
+        expect(
+          text(t.$("#status")) === "You win!",
+          "Rock beats scissors, so #status should say \"You win!\".",
+        );
+        expect(scores(t) === "1,0,0", "Your score should go up to 1.");
+        expect(shown(t, t.$("#again")), "#again should appear.");
+        expect(
+          choiceButtons(t).every((b) => b.disabled),
+          "The choices should stay disabled until Play again.",
         );
       },
       text: "Rock against the CPU's scissors: <code>You win!</code>, your score is 1, <code>#again</code> shows and the choices stay disabled.",
@@ -155,7 +265,11 @@ export default {
     {
       run: async (t) => {
         await playRound(t, "rock", "paper");
-        return text(t.$("#status")) === "CPU wins!" && scores(t) === "0,0,1";
+        expect(
+          text(t.$("#status")) === "CPU wins!",
+          "Paper beats rock, so #status should say \"CPU wins!\".",
+        );
+        expect(scores(t) === "0,0,1", "The CPU's score should go up to 1.");
       },
       text: "Rock against paper: <code>CPU wins!</code> and the CPU's score is 1.",
     },
@@ -165,8 +279,15 @@ export default {
         t.$("#paper").click();
         t.$("#paper").click();
         await t.wait(500);
-        return text(t.$("#status")) === "It's a draw!" &&
-          scores(t) === "0,1,0";
+        expect(
+          text(t.$("#status")) === "It's a draw!",
+          "Paper against paper should say \"It's a draw!\".",
+        );
+        expect(
+          scores(t) === "0,1,0",
+          "A quick double click should only play one round, so the draws " +
+            "should be 1.",
+        );
       },
       text: "Paper against paper is <code>It's a draw!</code>, and a quick double click only plays one round.",
     },
@@ -175,15 +296,18 @@ export default {
         await playRound(t, "rock", "scissors");
         t.$("#again").click();
         await t.wait(30);
-        return (
-          !shown(t, t.$("#again")) &&
-          choiceButtons(t).every((b) => !b.disabled) &&
-          text(t.$("#status")) === pickStatus &&
-          scores(t) === "1,0,0"
+        expect(!shown(t, t.$("#again")), "#again should hide itself.");
+        expect(
+          choiceButtons(t).every((b) => !b.disabled),
+          "Play again should enable the choices.",
         );
+        expect(
+          text(t.$("#status")) === pickStatus,
+          `Play again should set #status back to "${pickStatus}".`,
+        );
+        expect(scores(t) === "1,0,0", "Play again should keep the scores.");
       },
       text: "<code>#again</code> hides itself, enables the choices and resets the status, keeping the score.",
     },
   ],
-  title: "Rock, Paper, Scissors",
 };

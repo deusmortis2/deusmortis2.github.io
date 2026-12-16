@@ -1,14 +1,52 @@
 // Runs a course page: one <section class="lesson-body"> per lesson, shown
 // one at a time by the URL hash, plus the sidebar, code blocks, quizzes
-// and the previous/next buttons.
-import { courses, nextStep, previousStep, stepHref } from "./course.js";
+// and the previous/next buttons. Headings and numbers come from course.js,
+// so a page only holds each lesson's content.
+import {
+  courses,
+  courseTitle,
+  lessonNumber,
+  nextStep,
+  previousStep,
+  stepHref,
+  stepLabel,
+} from "./course.js";
 import { isDone, markDone } from "./progress.js";
 import { highlight } from "./highlight.js";
+import { renderSteps } from "./steps.js";
 
 const course = courses.find((c) => c.id === document.body.dataset.course);
 const sections = [...document.querySelectorAll(".lesson-body")];
 const main = document.querySelector(".lesson");
 const sidebarList = document.querySelector(".sidebar .steps");
+
+function stepFor(section) {
+  return course?.steps.find((s) => s.id === section.id && !s.lab);
+}
+
+// Puts the "Course N · Lesson M" line and the title at the top of a
+// lesson. A section that course.js doesn't list gets a clear note instead,
+// so a typo in an id is easy to spot rather than breaking the page.
+function addHeading(section) {
+  const step = stepFor(section);
+  if (!step) {
+    const note = document.createElement("p");
+    note.className = "lesson-error";
+    note.setAttribute("role", "alert");
+    note.textContent =
+      `This lesson ("${section.id}") isn't listed in js/course.js, so it ` +
+      "has no title or number. Add it to the course's steps.";
+    section.prepend(note);
+    return;
+  }
+  const header = document.createElement("header");
+  const line = document.createElement("p");
+  line.textContent = lessonNumber(course, step);
+  header.append(line);
+  const h1 = document.createElement("h1");
+  h1.textContent = step.title;
+  section.prepend(header, h1);
+}
 
 // Code samples are written as <script type="text/plain"> so they need no
 // HTML escaping. They become highlighted <pre> blocks here.
@@ -34,21 +72,8 @@ function dedent(text) {
 }
 
 function renderSidebar(currentId) {
-  sidebarList.replaceChildren(
-    ...course.steps.map((step) => {
-      const li = document.createElement("li");
-      const a = document.createElement("a");
-      a.href = stepHref(course, step);
-      if (step.id === currentId) a.setAttribute("aria-current", "page");
-      const tick = document.createElement("span");
-      tick.className = "tick";
-      tick.textContent = isDone(step.id) ? "✓" : "";
-      li.classList.toggle("done", isDone(step.id));
-      a.append(tick, step.title);
-      li.append(a);
-      return li;
-    }),
-  );
+  if (!course) return;
+  renderSteps(sidebarList, course, { currentId });
 }
 
 // Turns each quiz question's <ul> into answer buttons. A lesson is done
@@ -118,10 +143,18 @@ function addPager(section) {
   };
   pager.append(
     back
-      ? link(stepHref(back.course, back.step), `← ${back.step.title}`, true)
+      ? link(
+        stepHref(back.course, back.step),
+        `← ${stepLabel(back.step)}`,
+        true,
+      )
       : link("index.html", "← Course map", true),
     next
-      ? link(stepHref(next.course, next.step), `${next.step.title} →`, false)
+      ? link(
+        stepHref(next.course, next.step),
+        `${stepLabel(next.step)} →`,
+        false,
+      )
       : link("index.html", "Back to the course map", false),
   );
   const done = document.createElement("p");
@@ -137,15 +170,20 @@ function show() {
   sections.forEach((s) => {
     s.hidden = s !== current;
   });
-  const step = course.steps.find((s) => s.id === current.id);
-  document.title = `${step.title} | Arcade Tutorial`;
+  const step = stepFor(current);
+  document.title = `${step?.title ?? "Lesson not listed"} | Arcade Tutorial`;
   renderSidebar(current.id);
   main.scrollTo?.(0, 0);
   window.scrollTo(0, 0);
 }
 
+if (course) {
+  document.querySelector(".sidebar h2").textContent =
+    courseTitle(course).toUpperCase();
+}
 buildCodeBlocks();
 sections.forEach((section) => {
+  addHeading(section);
   buildQuiz(section);
   addPager(section);
 });

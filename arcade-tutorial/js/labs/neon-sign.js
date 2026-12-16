@@ -1,6 +1,6 @@
 // Lab: a neon sign and menu board for a bakery, practising custom
 // properties, flexbox, clamp(), shadows, keyframes and button modifiers.
-import { cssRules, rgb } from "./checks.js";
+import { cssRules, expect, rgb } from "./checks.js";
 
 const hardShadow = /\)\s+-?[\d.]+px\s+-?[\d.]+px\s+0px/;
 
@@ -14,6 +14,72 @@ export default {
     <p>The <strong>index.html</strong> tab holds only what goes inside
     <code>&lt;body&gt;</code>. Your CSS and JavaScript tabs are added to the
     page for you.</p>`,
+  // A model answer, for check.html. Students never see it.
+  solution: {
+    css: `:root {
+  --glow: #ff4fd8;
+  --bg: #120018;
+}
+
+body {
+  background-color: var(--bg);
+  color: #fff;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+main.shop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.sign {
+  font-size: clamp(24px, 6vw, 48px);
+  color: var(--glow);
+  text-shadow: 0 0 8px var(--glow);
+}
+
+.blink {
+  animation: blink 1s steps(2) infinite;
+}
+
+@keyframes blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+.menu-board {
+  border: 4px solid var(--glow);
+  box-shadow: 6px 6px 0 #000;
+}
+
+.btn {
+  background: var(--glow);
+}
+
+.btn.ghost {
+  background: transparent;
+}
+`,
+    html: `<main class="shop">
+  <h1 class="sign">Night Owl Bakery</h1>
+  <p class="blink">OPEN LATE</p>
+  <div class="menu-board">
+    <p class="menu-item">Moon buns</p>
+    <p class="menu-item">Owl cookies</p>
+    <p class="menu-item">Midnight tea</p>
+  </div>
+  <button class="btn" type="button">Order</button>
+  <button class="btn ghost" type="button">Menu</button>
+</main>
+`,
+    js: "",
+  },
   starter: {
     css: `/* Start with your colours on :root */
 `,
@@ -38,9 +104,13 @@ export default {
     {
       run: (t) => {
         const root = t.style(t.doc.documentElement);
-        return (
-          root.getPropertyValue("--glow").trim() !== "" &&
-          root.getPropertyValue("--bg").trim() !== ""
+        expect(
+          root.getPropertyValue("--glow").trim() !== "",
+          "There's no --glow custom property on :root yet.",
+        );
+        expect(
+          root.getPropertyValue("--bg").trim() !== "",
+          "There's no --bg custom property on :root yet.",
         );
       },
       text: "<code>:root</code> defines <code>--glow</code> and <code>--bg</code>.",
@@ -48,9 +118,13 @@ export default {
     {
       run: (t) => {
         const bg = t.style(t.doc.documentElement).getPropertyValue("--bg");
-        return (
-          /var\(\s*--bg\s*\)/.test(t.code.css) &&
-          t.style(t.doc.body).backgroundColor === rgb(t, bg.trim())
+        expect(
+          /var\(\s*--bg\s*\)/.test(t.code.css),
+          "Your CSS doesn't use var(--bg) anywhere yet.",
+        );
+        expect(
+          t.style(t.doc.body).backgroundColor === rgb(t, bg.trim()),
+          "The body's background colour isn't the --bg colour.",
         );
       },
       text: "The body's background colour is <code>var(--bg)</code>.",
@@ -58,24 +132,36 @@ export default {
     {
       run: (t) => {
         const main = t.$("main.shop");
-        if (!main) return false;
+        expect(main, "Couldn't find <main class=\"shop\">.");
         const s = t.style(main);
-        return (
-          s.display === "flex" &&
-          s.flexDirection === "column" &&
-          s.alignItems === "center" &&
-          parseFloat(s.rowGap) > 0
+        expect(
+          s.display === "flex" && s.flexDirection === "column",
+          "main.shop should be a flex column (display: flex and " +
+            "flex-direction: column).",
         );
+        expect(
+          s.alignItems === "center",
+          "main.shop's items aren't centred yet: try align-items: center.",
+        );
+        expect(parseFloat(s.rowGap) > 0, "main.shop needs a gap.");
       },
       text: "<code>main.shop</code> is a flex column with centred items and a gap.",
     },
     {
       run: (t) => {
         const sign = t.$("main.shop h1.sign");
-        return (
-          Boolean(sign?.textContent.trim()) &&
-          t.style(sign).textShadow !== "none" &&
-          /sign[^{]*\{[^}]*font-size\s*:\s*clamp\(/.test(t.code.css)
+        expect(
+          sign?.textContent.trim(),
+          "Couldn't find an h1 with the class sign (and some text in it) " +
+            "inside main.shop.",
+        );
+        expect(
+          t.style(sign).textShadow !== "none",
+          "The sign has no text-shadow yet.",
+        );
+        expect(
+          /sign[^{]*\{[^}]*font-size\s*:\s*clamp\(/.test(t.code.css),
+          "The .sign rule's font-size should use clamp().",
         );
       },
       text: "<code>h1.sign</code> inside <code>main.shop</code> has text, a <code>text-shadow</code> and a <code>clamp()</code> font size.",
@@ -83,16 +169,21 @@ export default {
     {
       run: (t) => {
         const blink = t.$(".blink");
-        if (!blink) return false;
+        expect(blink, "Couldn't find an element with the class blink.");
         const s = t.style(blink);
         const keyframes = cssRules(t).some((rule) => {
           return rule.type === CSSRule.KEYFRAMES_RULE &&
             rule.name === s.animationName;
         });
-        return (
-          s.animationName !== "none" &&
-          keyframes &&
-          s.animationTimingFunction.includes("steps")
+        expect(
+          s.animationName !== "none" && keyframes,
+          ".blink should run an animation named after one of your " +
+            "@keyframes rules.",
+        );
+        expect(
+          s.animationTimingFunction.includes("steps"),
+          ".blink fades instead of jumping: give it a steps() timing " +
+            "function.",
         );
       },
       text: "<code>.blink</code> runs an <code>@keyframes</code> animation with a <code>steps()</code> timing function.",
@@ -100,28 +191,38 @@ export default {
     {
       run: (t) => {
         const board = t.$(".menu-board");
-        if (!board) return false;
+        expect(board, "Couldn't find an element with the class menu-board.");
         const s = t.style(board);
-        return (
-          s.borderTopStyle !== "none" &&
-          parseFloat(s.borderTopWidth) > 0 &&
-          hardShadow.test(s.boxShadow)
+        expect(
+          s.borderTopStyle !== "none" && parseFloat(s.borderTopWidth) > 0,
+          ".menu-board has no border yet.",
+        );
+        expect(
+          hardShadow.test(s.boxShadow),
+          ".menu-board needs a box-shadow with a blur of 0, like " +
+            "6px 6px 0 black.",
         );
       },
       text: "<code>.menu-board</code> has a border and a <code>box-shadow</code> with a blur of 0.",
     },
     {
-      run: (t) => t.$$(".menu-board .menu-item").length >= 3,
+      run: (t) => {
+        expect(
+          t.$$(".menu-board .menu-item").length >= 3,
+          "Put at least three .menu-item elements inside .menu-board.",
+        );
+      },
       text: "<code>.menu-board</code> holds at least three <code>.menu-item</code> elements.",
     },
     {
       run: (t) => {
         const plain = t.$$(".btn").filter((b) => !b.classList.contains("ghost"));
         const ghost = t.$(".btn.ghost");
-        return (
-          plain.length > 0 &&
-          Boolean(ghost) &&
-          t.style(ghost).backgroundColor === "rgba(0, 0, 0, 0)"
+        expect(plain.length > 0, "Add a button with the class btn.");
+        expect(ghost, "Add a second button with the classes btn and ghost.");
+        expect(
+          t.style(ghost).backgroundColor === "rgba(0, 0, 0, 0)",
+          "The ghost button's background should be transparent.",
         );
       },
       text: "There's a <code>.btn</code> and a <code>.btn.ghost</code>, and the ghost one's background is transparent.",
@@ -129,14 +230,17 @@ export default {
     {
       run: (t) => {
         const board = t.$(".menu-board");
-        if (!board) return false;
+        expect(board, "Couldn't find an element with the class menu-board.");
         board.style.display = "block";
         board.hidden = true;
         // The inline display: block only loses to an !important rule.
-        return t.style(board).display === "none";
+        expect(
+          t.style(board).display === "none",
+          "A hidden element still shows. Add [hidden] { display: none " +
+            "!important; } to your CSS.",
+        );
       },
       text: "A <code>[hidden]</code> rule with <code>display: none !important</code> makes <code>hidden</code> always win.",
     },
   ],
-  title: "Neon Bakery Sign",
 };
